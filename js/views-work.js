@@ -1630,6 +1630,54 @@ function period(per, d) {
   if (per === 'month') return [ym(d) + '-01', monthEnd(ym(d)), monthName(ym(d))];
   return [d.slice(0, 4) + '-01-01', d.slice(0, 4) + '-12-31', d.slice(0, 4) + ' рік'];
 }
+/** Excel: перелік обʼєктів за місяць / рік — просвічені стики RT і витрата матеріалів (плівка, реактиви RT, матеріали PT). */
+ACTS.monxls = async d => {
+  const per = d.k === 'year' ? 'year' : 'month';
+  const [a, b, label] = period(per, UI.mdate || today());
+  const reps = reportsIn(a, b);
+  if (!reps.length) return toast('За ' + label + ' звітів немає');
+  toast('Формую Excel…');
+  try {
+    await loadExcel();
+    const wb = wbNew();
+    const r3 = x => Math.round(x * 1000) / 1000, r1 = x => Math.round(x * 10) / 10;
+    const ws = sheet(wb, 'Обʼєкти', true);
+    const C = 13;
+    widths(ws, [5, 30, 44, 16, 10, 8, 11, 11, 11, 11, 11, 11, 11]);
+    let r = 1;
+    if (org()) r = line(ws, r, org(), C, { size: 11 });
+    r = line(ws, r, 'ПЕРЕЛІК ОБʼЄКТІВ: ПРОСВІЧЕНІ СТИКИ ТА ВИТРАТА МАТЕРІАЛІВ', C, { bold: true, size: 13 });
+    r = line(ws, r, lab() + ' · ' + (per === 'year' ? label : 'за ' + label) + ' (' + periodText(a, b) + ')', C);
+    r++;
+    const ids = [...new Set(reps.map(x => x.objectId).filter(Boolean))];
+    const rows = ids.map(id => {
+      const rs = reps.filter(x => x.objectId === id), q = agg(rs), o = get('Обʼєкти', id) || {};
+      const brs = [...new Set(rs.map(x => x.brigade).filter(Boolean))].sort().map(n => 'Б' + n).join(', ');
+      return { o, short: o.short || objShort(id), q, brs };
+    }).sort((x, y) => y.q.rt - x.q.rt || String(x.short).localeCompare(String(y.short), 'uk'));
+    const tot = agg(reps);
+    const cols = q => [r1(q.rt), r1(q.film), r3(q.dev), r3(q.fix), r3(q.pts), r3(q.ptp), r3(q.ptd)];
+    const body = rows.map((x, i) => [i + 1, x.short, x.o.name || '', [x.o.lvumg ? x.o.lvumg + ' ЛВУМГ' : '', x.o.settlement].filter(Boolean).join(', '), x.brs, x.q.days.size, ...cols(x.q)]);
+    body.push(['', 'Разом', '', '', '', tot.days.size, ...cols(tot)]);
+    r = grid(ws, r, ['№', 'Обʼєкт', 'Повна назва', 'ЛВУМГ / населений пункт', 'Бригади', 'Днів робіт', 'Просвічено стиків (RT), шт.', 'Рентгенплівка, дм²', 'Проявник RT, л', 'Фіксаж RT, л', 'Розчинник PT, л', 'Пенетрант PT, л', 'Проявник PT, л'],
+      body, { left: [1, 2, 3], boldLast: true, hh: 46 });
+    if (per === 'year') {
+      const wm = sheet(wb, 'По місяцях', true);
+      widths(wm, [16, 8, 11, 11, 11, 11, 11, 11, 11]);
+      let k = line(wm, 1, 'ПРОСВІЧЕНІ СТИКИ ТА ВИТРАТА МАТЕРІАЛІВ ПО МІСЯЦЯХ · ' + label, 9, { bold: true, size: 13 });
+      k++;
+      const ms = Array.from({ length: 12 }, (_, i) => a.slice(0, 4) + '-' + String(i + 1).padStart(2, '0'));
+      const mrows = ms.map(m => { const q = agg(reps.filter(x => String(x.date).slice(0, 7) === m)); return [monthName(m), q.days.size, ...cols(q)]; });
+      mrows.push(['Разом', tot.days.size, ...cols(tot)]);
+      k = grid(wm, k, ['Місяць', 'Днів робіт', 'Просвічено стиків (RT), шт.', 'Рентгенплівка, дм²', 'Проявник RT, л', 'Фіксаж RT, л', 'Розчинник PT, л', 'Пенетрант PT, л', 'Проявник PT, л'], mrows, { left: [0], boldLast: true, hh: 46 });
+    }
+    signs(ws, r, C, head());
+    const name = ('Обʼєкти_стики_матеріали_' + (per === 'year' ? a.slice(0, 4) : a.slice(5, 7) + '.' + a.slice(0, 4)) + '.xlsx').replace(/[\\/:*?"<>|]/g, '_');
+    const buf = await wb.xlsx.writeBuffer();
+    const res = await saveFile(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    toast(res === 'declined' ? 'Збереження скасовано' : 'Файл збережено: ' + name);
+  } catch (e) { console.error(e); toast('Не вдалося сформувати Excel: ' + e.message); }
+};
 ACTS.mshift = d => {
   const per = ['month', 'year'].includes(UI.mper) ? UI.mper : 'day', cur = UI.mdate || today(), k = Number(d.k);
   let nx = per === 'day' ? addDays(cur, k) : per === 'month' ? addMonths(ym(cur), k) + '-01' : (Number(cur.slice(0, 4)) + k) + '-01-01';
@@ -1651,7 +1699,12 @@ ROUTES.mon = () => {
   const s = agg(reps);
   let h = seg('mper', [['day', 'Доба'], ['month', 'Місяць'], ['year', 'Рік']], per) +
     `<div class="monthnav"><button class="btn icon" data-act="mshift" data-k="-1">‹</button><b>${label}</b><button class="btn icon" data-act="mshift" data-k="1"${atEnd ? ' disabled title="Майбутній період недоступний"' : ''}>›</button></div>`;
-  h += `<a class="btn ghost wide pmlink" href="#/protomon">📑 Моніторинг протоколів по обʼєктах ›</a>`;
+  {
+    const mm = ym(d), yy = d.slice(0, 4);
+    h += `<div class="row gap wrap pmrow"><a class="btn ghost pmlink" href="#/protomon">📑 Моніторинг протоколів по обʼєктах ›</a>
+      <button type="button" class="btn ghost pmlink" data-act="monxls" data-k="month" title="Обʼєкти за ${esc(monthName(mm))}: просвічені стики та витрата плівки, реактивів і пенетрантів (Excel)">⬇ Обʼєкти й матеріали за ${esc(monthName(mm))}</button>
+      <button type="button" class="btn ghost pmlink" data-act="monxls" data-k="year" title="Обʼєкти за ${yy} рік: просвічені стики та витрата матеріалів (Excel)">⬇ Обʼєкти й матеріали за ${yy} рік</button></div>`;
+  }
   h += kpis([
     ['люд-год', fmtN(s.manH)], ['особл. хар-р', fmtN(s.special)], ...METHODS.map((m, i) => [mHead(m), mVals(s)[i]]),
     ['км', fmtN(s.km)], ['пальне, л', fmtN(s.fuelTotal)], ['плівка, дм²', fmtN(s.film)], ['проявник, л', fmtN3(s.dev)], ['фіксаж, л', fmtN3(s.fix)], ['пенетранти, л', fmtN3(s.pts + s.ptp + s.ptd)], ['звітів', s.n]
