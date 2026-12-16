@@ -29,7 +29,7 @@ const HUBS = {
   staff: () => [['#/staff', 'Працівники'], ['#/visitors', 'Відповідальні замовника', isLead()], ['#/hiddenstaff', 'Приховані', isLead()]],
   docs: () => [['#/docs', 'Інструкції'], ['#/ackmatrix', 'Журнал ознайомлення', !isVisitor()]],
   nd: () => [['#/nd', 'НД'], ['#/ackmatrix/nd', 'Журнал ознайомлення', !isVisitor()]],
-  settings: () => [['#/settings', 'Загальні'], ['#/notifs', 'Сповіщення'], ['#/access', 'Доступ', isLead()], ['#/m365', 'Microsoft 365', isLead() || isM365()]]
+  settings: () => [['#/settings', 'Загальні'], ['#/access', 'Доступ', isLead()], ['#/m365', 'Microsoft 365', isLead() || isM365()]]
 };
 const HUB_OF = { protocols: 'proto', protomon: 'proto', staff: 'staff', visitors: 'staff', hiddenstaff: 'staff', docs: 'docs', nd: 'nd', settings: 'settings', notifs: 'settings', access: 'settings', m365: 'settings' };
 function hubFor(r) {
@@ -37,7 +37,7 @@ function hubFor(r) {
   if (!k || (r.name === 'protocols' && r.args[0])) return null;
   const items = HUBS[k]().filter(i => i[2] !== false);
   if (items.length < 2) return null;
-  const cur = '#/' + r.name + (r.name === 'ackmatrix' && r.args[0] ? '/' + r.args[0] : '');
+  const cur = r.name === 'notifs' ? '#/settings' : '#/' + r.name + (r.name === 'ackmatrix' && r.args[0] ? '/' + r.args[0] : '');
   return { items, cur };
 }
 function subTabs(hub) {
@@ -121,6 +121,7 @@ function render() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.g === g));
   window.scrollTo(0, changed ? 0 : y);
   if (DLG.el) paintDlg();
+  if (changed && r.name === 'notifs') { const ns = $('#notifset'); if (ns) ns.scrollIntoView(); }
   if (focus) {
     const el = $(`[data-set="${focus.k}"]`);
     if (el) { el.focus(); try { el.setSelectionRange(focus.pos, focus.pos); } catch (e) { /* не текст */ } }
@@ -536,42 +537,54 @@ ROUTES.home = () => {
   const tk = tasksOn(d);
   const reps = all('Звіти').filter(r => r.date === d);
   let h = `<div class="hello"><div><b>${esc(ME.name)}</b><div class="mute">${esc(roleName(ME.role))} · ${uaDate(d)}</div></div>${mb ? badge(brName(mb.num), 'pri') : ''}</div>`;
-  // новини — на початку сторінки
-  const news = all('Новини').slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3);
-  h += card('Новини', news.length ? news.map(n => `<a class="item" href="#/news"><b>${esc(n.title)}</b><span class="mute small">${uaDate(n.date)}</span><p class="clamp">${esc(n.text)}</p></a>`).join('') : empty('Новин немає'), `<a class="small" href="#/news">Усі ›</a>`);
   if (UI.whatsNew && UI.whatsNew.length) h += `<div class="note whatsnew"><div class="row between"><b>🎉 Портал оновлено до версії ${VER}</b><button class="btn small ghost" data-act="wnclose" aria-label="Закрити">✕</button></div>
     <ul>${UI.whatsNew.flatMap(v => CHANGES[v]).slice(0, 8).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
   if (MODE === 'demo') h += `<div class="note demo-note"><b>Демо-режим</b> · дані вигадані. Зараз ви: <b>${esc(roleName(ME.role))}</b>.<br>Подивитися портал очима іншої ролі:
     <div class="row gap">${ROLES.filter(r => r !== ME.role).map(r => `<button class="btn small primary" data-act="demorole" data-v="${r}">Увійти як ${roleName(r)}</button>`).join('')}</div>
     ${ME.role === 'працівник' ? '<p class="small">Наказ до завдання — у блоці «Моє завдання на сьогодні» нижче: кнопки «⬇ Завантажити» і «✉ На пошту».</p>' : ME.role === 'керівник' ? '<p class="small">Завантажити наказ: Ще → Обʼєкти → обʼєкт → блок «Завдання» → «⬆ Завантажити наказ».</p>' : ''}</div>`;
 
+  // Моє завдання на сьогодні (для тих, хто подає звіти); працівнику бригади — першим, над «Сьогодні»
+  let myCard = '';
   if (canReport()) {
     const mine = mb ? tk.filter(t => String(t.brigade) === String(mb.num)) : [];
-    const done = mb && reps.some(r => String(r.brigade) === String(mb.num));
-    h += card('Моє завдання на сьогодні',
+    myCard = card('Моє завдання на сьогодні',
       (mine.length ? mine.map(taskLine).join('') : empty(mb ? 'На сьогодні завдань для вашої бригади немає' : 'Вас не включено до бригади цього місяця')) +
       (() => { const ex = mb ? brigDayReports(d, mb.num) : []; const r0 = ex[ex.length - 1];
         return `<div class="row gap">${r0 ? badge('✓ Звіт за сьогодні вже надіслано', 'ok') + ` <span class="small mute">${esc(repAuthor(r0))}, ${esc(fmtDT(repWhen(r0)).slice(11))}</span>` : (mine.length ? badge('Звіт ще не подано', 'warn') : '')}
-       ${r0 ? (canEditReport(r0) ? `<a class="btn ghost" href="#/reportform/${esc(r0.id)}">✏️ Редагувати існуючий звіт</a>` : `<a class="btn ghost" href="#/report/${esc(r0.id)}">Переглянути звіт</a>`) : '<a class="btn primary" href="#/reportform/new">Подати щоденний звіт</a>'}</div>`; })());
+       ${r0 ? (canEditReport(r0) ? `<a class="btn ghost" href="#/reportform/${esc(r0.id)}">✏️ Редагувати існуючий звіт</a>` : `<a class="btn ghost" href="#/report/${esc(r0.id)}">Переглянути звіт</a>`) : '<a class="btn primary" href="#/reportform/new">+ Новий звіт</a>'}</div>`; })());
   }
 
-  // проблемні питання зі щоденних звітів за останні 7 днів
-  const prob = all('Звіти').filter(r => String(r.problems || '').trim() && r.date >= addDays(d, -6) && r.date <= d)
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || num(b.updatedAt) - num(a.updatedAt));
-  h += card('Проблемні питання', prob.length ? prob.slice(0, 10).map(r => `<a class="item" href="#/report/${esc(r.id)}"><div class="row between"><b>${esc(objShort(r.objectId))}</b><span class="small mute">${uaDate(r.date)} · Б${esc(r.brigade)}</span></div><p class="pre small">${esc(r.problems)}</p></a>`).join('') + (prob.length > 10 ? `<p class="small mute">і ще ${prob.length - 10}…</p>` : '')
-    : empty('За останні 7 днів проблемних питань у звітах немає'), '<span class="small mute">за 7 днів</span>');
+  if (mb) h += myCard;
 
-  h += card('Бригади сьогодні', table(['Бригада', 'Обʼєкт', 'Звіт'], BRIGADES.map(n => {
+  // 1. Сьогодні — коротко по кожній бригаді: обʼєкт і чи є звіт
+  const brRows = BRIGADES.map(n => {
     const t = tk.filter(x => +x.brigade === n);
     const rp = reps.filter(x => +x.brigade === n);
-    const st = rp.length ? badge('✓ ' + rp.length, 'ok') + (rp.some(r => r.problems) ? ' ' + badge('⚠', 'warn') : '') : (t.length ? badge('немає', 'bad') : '<span class="mute">—</span>');
+    const travel = rp.length && rp.every(r => truthy(r.travel));
+    const st = rp.length ? (travel ? badge('переїзд', 'pri') : badge('звіт є', 'ok')) + (rp.some(r => r.problems) ? ' ' + badge('⚠ проблеми', 'warn') : '')
+      : t.length ? badge('немає звіту', 'bad') : '';
+    if (!t.length && !rp.length) return '';
     const b = brigadeOf(ym(d), n) || {}, mem = brigadeMembers(b);
-    const crew = mem.length ? `<div class="small brcrew">${mem.map(id => { const p = get('Персонал', id) || {}; return esc(shortName(p.pib || '—')) + (id === b.leaderId ? ' <span class="mute">(ст.)</span>' : '') + (truthy(p.isDriver) ? ' 🚐' : ''); }).join('<br>')}</div>` : '<div class="small mute">склад не призначено</div>';
-    return [`<b>${brName(n).replace(' · резерв', ' (рез.)')}</b>${crew}`, t.map(x => esc(objShort(x.objectId))).join('<br>') || '<span class="mute">без завдання</span>', st];
-  })), `<a class="small" href="#/mon">Моніторинг ›</a>`);
+    const crew = mem.length ? mem.map(id => esc(shortName((get('Персонал', id) || {}).pib || '—'))).join(', ') : '';
+    const obj = t.map(x => esc(objShort(x.objectId))).join(', ') || rp.map(r => esc(objShort(r.objectId))).join(', ');
+    const href = t.length ? '#/tobj/' + esc(t[0].id) : '#/report/' + esc(rp[0].id);
+    return `<a class="item today-row" href="${href}"><div class="row between"><span class="row gap">${badge('Б' + n, 'pri')}<b>${obj}</b></span><span>${st}</span></div>${crew ? `<span class="small mute">${crew}</span>` : ''}</a>`;
+  }).filter(Boolean);
+  const idle = BRIGADES.length - brRows.length;
+  h += card('Сьогодні, ' + uaDate(d), (brRows.join('') || empty('Сьогодні завдань у бригад немає')) + (idle && brRows.length ? `<p class="small mute">Без завдання: ${idle} ${idle === 1 ? 'бригада' : 'бригади'}</p>` : ''),
+    `<a class="small" href="#/mon">Моніторинг ›</a>`);
+  if (!mb) h += myCard;
 
-  const al = alerts();
-  if (al.length) h += card('Потребує уваги', `<ul class="alerts">${al.map(a => `<li class="${a.cls}"><a href="${a.href}">${a.text}</a></li>`).join('')}</ul>`);
+  // 3. Потребує уваги — разом із проблемними питаннями зі звітів за 7 днів
+  const prob = all('Звіти').filter(r => String(r.problems || '').trim() && r.date >= addDays(d, -6) && r.date <= d)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || num(b.updatedAt) - num(a.updatedAt));
+  const al = prob.slice(0, 5).map(r => ({ cls: 'warn', href: '#/report/' + esc(r.id), text: `<b>⚠ ${esc(objShort(r.objectId))}</b> · Б${esc(r.brigade)}, ${uaDate(r.date)}: ${esc(String(r.problems).slice(0, 140))}${String(r.problems).length > 140 ? '…' : ''}` }))
+    .concat(alerts());
+  h += card('Потребує уваги', al.length ? `<ul class="alerts">${al.slice(0, 12).map(a => `<li class="${a.cls}"><a href="${a.href}">${a.text}</a></li>`).join('')}</ul>` + (al.length > 12 ? `<p class="small mute">і ще ${al.length - 12}…</p>` : '') : empty('Усе гаразд — нічого термінового'));
+
+  // 4. Новини — коротко, дві останні
+  const news = all('Новини').slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 2);
+  h += card('Новини', news.length ? news.map(n => `<a class="item" href="#/news"><b>${esc(n.title)}</b><span class="mute small">${uaDate(n.date)}</span></a>`).join('') : empty('Новин немає'), `<a class="small" href="#/news">Усі новини ›</a>`);
 
   return page('Портал ВЛНК', h);
 };
@@ -699,8 +712,9 @@ function bellBody() {
     `<div class="row gap wrap dlg-foot">${list.length ? '<button type="button" class="btn small ghost" data-act="notifread">✓ Усі прочитано</button><button type="button" class="btn small ghost" data-act="notifclear">Очистити</button>' : ''}<a class="btn small ghost" href="#/notifs">⚙️ Налаштування сповіщень</a></div>`;
 }
 const NOTIF_KIND = { task: ['Завдання', 'pri'], news: ['Новина', 'ok'], mat: ['Матеріали', 'warn'] };
-ROUTES.notifs = () => {
-  const list = notifList();
+// Налаштування сповіщень — блок на вкладці «Загальні» Налаштувань; старе посилання #/notifs відкриває Налаштування на цьому блоці
+ROUTES.notifs = () => ROUTES.settings();
+function notifSettingsHtml() {
   const p = notifPrefs();
   const sysOk = 'Notification' in window;
   const perm = sysOk ? Notification.permission : 'unsupported';
@@ -708,7 +722,7 @@ ROUTES.notifs = () => {
   const sysTxt = !sysOk ? '<span class="mute">цей браузер не підтримує сповіщення — встановіть портал на головний екран</span>'
     : perm === 'denied' ? '<span class="bad">заборонено в налаштуваннях браузера/телефону — дозвольте сповіщення для сайту порталу</span>'
     : p.sys && perm === 'granted' ? '<span class="ok">увімкнено</span>' : '<span class="mute">вимкнено</span>';
-  h += card('Налаштування сповіщень', `
+  h += card('Сповіщення', `
     <div class="f"><span>Сповіщення на телефоні (як у месенджерах)</span><div class="small">${sysTxt}</div>
       <div class="row gap">${sysOk && perm !== 'denied' ? (p.sys && perm === 'granted' ? '<button type="button" class="btn small ghost" data-act="notifsys" data-v="0">Вимкнути</button><button type="button" class="btn small ghost" data-act="notiftest">Перевірити</button>' : '<button type="button" class="btn small primary" data-act="notifsys" data-v="1">🔔 Увімкнути</button>') : ''}</div></div>
     <div class="f"><span>Зміни завдань по обʼєктах</span>${seg('np_tasks', [['mine', 'Мої бригади'], ['all', 'Усі бригади'], ['off', 'Вимкнено']], p.tasks).replace(/data-act="set"/g, 'data-act="notifpref"')}</div>
@@ -716,8 +730,8 @@ ROUTES.notifs = () => {
     <div class="f"><span>Нові PDF-матеріали до обʼєктів</span>${seg('np_mats', [['1', 'Так'], ['0', 'Ні']], p.mats ? '1' : '0').replace(/data-act="set"/g, 'data-act="notifpref"')}</div>
     <p class="small mute">Портал перевіряє зміни при відкритті і кожні 2 хвилини, поки він відкритий. ${pushOn() ? 'Коли портал закрито — сповіщення приходять через «Сповіщення на телефон, коли портал закрито» (вгорі).' : 'Щоб сповіщення приходили й тоді, коли портал закрито, — увімкніть «Сповіщення на телефон, коли портал закрито» (вгорі).'} <b>Ваші власні зміни не сповіщаються</b> — сповіщення приходять про зміни, внесені іншими працівниками.</p>
     <div class="row gap wrap"><span class="small">Остання перевірка: <b>${MODE === 'live' ? (DB.lastSync ? new Date(DB.lastSync).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : '—') : 'демо'}</b>${DB.error ? ' · <span class="bad">' + esc(DB.error) + '</span>' : ''}</span>${MODE === 'live' ? '<button type="button" class="btn small ghost" data-act="sync">🔄 Перевірити зараз</button>' : ''}</div>`);
-  return page('Сповіщення', h, '#/menu');
-};
+  return '<div id="notifset"></div>' + h;
+}
 ACTS.notifopen = d => { notifSave(notifList().map(x => x.id === d.id ? { ...x, read: true } : x)); const x = notifList().find(y => y.id === d.id); go(x && x.href || '#/home'); };
 ACTS.notifread = () => { notifSave(notifList().map(x => ({ ...x, read: true }))); render(); };
 ACTS.notifclear = async () => { if (!await ask('Видалити всі сповіщення з цього пристрою?', 'Очистити')) return; notifSave([]); render(); };
@@ -831,6 +845,7 @@ ROUTES.settings = () => {
     ['У черзі на відправку', String(DB.pending) + (DB.upTasks.size ? ' + файлів: ' + DB.upTasks.size : '')],
     ['Помилка', DB.error ? `<span class="bad">${esc(DB.error)}</span>` : '']
   ]) + (MODE === 'live' ? `<div class="row gap"><button class="btn primary" data-act="sync">Синхронізувати зараз</button>${isLead() ? '<button class="btn ghost" data-act="fullsync">Повне оновлення</button>' : ''}</div>` : ''));
+  h += notifSettingsHtml();
   if (installPrompt) h += card('Застосунок', `<p>Встановіть портал на телефон — він відкриватиметься як звичайний застосунок і працюватиме без інтернету.</p><button class="btn primary" data-act="install">Встановити на телефон</button>`);
   else h += card('Встановлення на телефон', `<p class="small">Android (Chrome): меню ⋮ → «Додати на головний екран».<br>iPhone (Safari): «Поділитися» → «На екран Додому».</p>`);
   if (isLead()) {
