@@ -539,6 +539,9 @@ ROUTES.home = () => {
   let h = `<div class="hello"><div><b>${esc(ME.name)}</b><div class="mute">${esc(roleName(ME.role))} · ${uaDate(d)}</div></div>${mb ? badge(brName(mb.num), 'pri') : ''}</div>`;
   if (UI.whatsNew && UI.whatsNew.length) h += `<div class="note whatsnew"><div class="row between"><b>🎉 Портал оновлено до версії ${VER}</b><button class="btn small ghost" data-act="wnclose" aria-label="Закрити">✕</button></div>
     <ul>${UI.whatsNew.flatMap(v => CHANGES[v]).slice(0, 8).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+  // нові новини — як повідомлення про оновлення, з фіксацією ознайомлення
+  const nt = newsTodo();
+  h += nt.slice(0, 3).map(newsBanner).join('') + (nt.length > 3 ? `<p class="small mute">І ще непрочитаних новин: ${nt.length - 3} — <a href="#/news">усі новини ›</a></p>` : '');
   if (MODE === 'demo') h += `<div class="note demo-note"><b>Демо-режим</b> · дані вигадані. Зараз ви: <b>${esc(roleName(ME.role))}</b>.<br>Подивитися портал очима іншої ролі:
     <div class="row gap">${ROLES.filter(r => r !== ME.role).map(r => `<button class="btn small primary" data-act="demorole" data-v="${r}">Увійти як ${roleName(r)}</button>`).join('')}</div>
     ${ME.role === 'працівник' ? '<p class="small">Наказ до завдання — у блоці «Моє завдання на сьогодні» нижче: кнопки «⬇ Завантажити» і «✉ На пошту».</p>' : ME.role === 'керівник' ? '<p class="small">Завантажити наказ: Ще → Обʼєкти → обʼєкт → блок «Завдання» → «⬆ Завантажити наказ».</p>' : ''}</div>`;
@@ -584,7 +587,7 @@ ROUTES.home = () => {
 
   // 4. Новини — коротко, дві останні
   const news = all('Новини').slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 2);
-  h += card('Новини', news.length ? news.map(n => `<a class="item" href="#/news"><b>${esc(n.title)}</b><span class="mute small">${uaDate(n.date)}</span></a>`).join('') : empty('Новин немає'), `<a class="small" href="#/news">Усі новини ›</a>`);
+  if (!isVisitor()) h += card('Новини', news.length ? news.map(n => `<a class="item" href="#/news"><div class="row between"><b>${esc(n.title)}</b>${newsAck(n.id) ? badge('✓', 'ok') : ''}</div><span class="mute small">${uaDate(n.date)}</span></a>`).join('') : empty('Новин немає'), `<a class="small" href="#/news">Усі новини ›</a>`);
 
   return page('Портал ВЛНК', h);
 };

@@ -2095,19 +2095,44 @@ ACTS.genunreset = async d => {
 FORMS.genr = async (d, id) => { if (!need(d, [['name', 'назва']])) return; await save('Генератори', { ...(get('Генератори', id) || {}), ...d, id: id !== 'new' ? id : undefined }); UI.dirty = false; savedMsg('Збережено'); go('#/fleet'); };
 
 // ═════════ НОВИНИ ═════════
+// ───────── новини: ознайомлення працівників (відповідальні від замовника новин не бачать) ─────────
+const newsAckDoc = id => 'news-' + id;
+function newsAck(id, pid = ME && ME.personId) { return pid ? all('Ознайомлення').find(a => a.docId === newsAckDoc(id) && a.personId === pid) || null : null; }
+/** Новини за останні 30 днів, з якими я ще не ознайомився (найновіші першими). */
+function newsTodo() {
+  if (isVisitor() || !ME.personId) return [];
+  const from = addDays(today(), -30);
+  return all('Новини').filter(n => String(n.date) >= from && !newsAck(n.id)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+function newsBanner(n) {
+  return `<div class="note newsnote"><div class="row between"><b>📰 ${esc(n.title)}</b><span class="small mute">${uaDate(n.date)}</span></div>
+    ${n.text ? `<p class="pre">${esc(n.text)}</p>` : ''}${n.author ? `<p class="small mute">${esc(n.author)}</p>` : ''}
+    <div class="row gap wrap"><button type="button" class="btn small primary" data-act="newsack" data-id="${esc(n.id)}">✓ Ознайомився(-лась)</button><a class="small" href="#/news">Усі новини ›</a></div></div>`;
+}
+ACTS.newsack = async d => {
+  if (!ME.personId) return toast('Ваш обліковий запис не повʼязано з працівником — зверніться до керівника');
+  await save('Ознайомлення', { docId: newsAckDoc(d.id), personId: ME.personId, date: today() });
+  savedMsg('Ознайомлення зафіксовано'); render();
+};
 ROUTES.news = () => {
+  if (isVisitor()) return denied();
   const list = all('Новини').slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const readers = staff();
   let h = isLead() ? card('Нова новина', form('news', 'new', fInp('Заголовок', 'title', '', { req: true }) + fArea('Текст', 'text', '', { rows: 4 }), { submit: 'Опублікувати' })) : '';
   h += list.map(n => {
     const cm = all('Коментарі').filter(c => c.newsId === n.id).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    return card(esc(n.title), `<p class="small mute">${uaDate(n.date)} · ${esc(n.author || '')}</p><p class="pre">${esc(n.text)}</p>
+    const my = newsAck(n.id);
+    const acked = readers.filter(p => newsAck(n.id, p.id)), left = readers.filter(p => !newsAck(n.id, p.id));
+    const ackLine = (ME.personId ? (my ? `<p>${badge('✓ ознайомлений ' + uaDate(my.date), 'ok')}</p>` : `<button type="button" class="btn small primary" data-act="newsack" data-id="${esc(n.id)}">✓ Ознайомився(-лась)</button>`) : '') +
+      (isLead() ? `<details class="small"><summary>Ознайомились: <b>${acked.length}</b> з ${readers.length}</summary>${left.length ? '<p>Не ознайомились: ' + left.map(p => esc(shortName(p.pib))).join(', ') + '</p>' : '<p class="ok">Ознайомились усі</p>'}</details>` : '');
+    return card(esc(n.title), `<p class="small mute">${uaDate(n.date)} · ${esc(n.author || '')}</p><p class="pre">${esc(n.text)}</p>${ackLine}
       ${cm.length ? `<div class="comments">${cm.map(c => `<div><b>${esc(c.author)}</b> <span class="small mute">${uaDate(c.date)}</span><p class="pre">${esc(c.text)}</p></div>`).join('')}</div>` : ''}
       ${canReport() ? `<form class="form inline" data-form="comment" data-id="${esc(n.id)}"><input name="text" placeholder="Коментар…" autocomplete="off"><button class="btn small primary">➤</button></form>` : ''}
       ${isLead() ? `<button class="btn small danger" data-act="del" data-t="Новини" data-id="${esc(n.id)}" data-back="#/news">Видалити</button>` : ''}`);
   }).join('') || empty('Новин немає');
   return page('Новини', h, '#/home');
 };
-FORMS.news = async d => { if (!need(d, [['title', 'заголовок']])) return; await save('Новини', { ...d, date: today(), author: ME.name }); UI.dirty = false; savedMsg('Опубліковано'); render(); };
+FORMS.news = async d => { if (!need(d, [['title', 'заголовок']])) return; const n = await save('Новини', { ...d, date: today(), author: ME.name }); if (ME.personId) await save('Ознайомлення', { docId: newsAckDoc(n.id), personId: ME.personId, date: today() }); UI.dirty = false; savedMsg('Опубліковано'); render(); };
 FORMS.comment = async (d, id) => { if (!d.text) return; await save('Коментарі', { newsId: id, text: d.text, date: today(), author: ME.name }); UI.dirty = false; render(); };
 
 // ═════════ НОРМИ ВИТРАТ МАТЕРІАЛІВ ═════════
