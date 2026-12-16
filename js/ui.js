@@ -702,36 +702,21 @@ ACTS.notifs = () => { if (DLG.el && DLG.kind === 'bell') closeDlg(); else openDl
 /** Вміст панелі сповіщень (відкривається дзвіночком угорі). */
 function bellBody() {
   const list = notifList();
-  return (list.length ? list.slice(0, 40).map(x => {
+  const unread = list.filter(x => !x.read).length;
+  const top = list.length ? `<div class="row between bell-top"><span class="small ${unread ? '' : 'mute'}">${unread ? 'Непрочитаних: <b>' + unread + '</b>' : 'Усі сповіщення прочитано'}</span>${unread ? '<button type="button" class="btn small primary" data-act="notifread">✓ Позначити всі прочитаними</button>' : ''}</div>` : '';
+  return top + (list.length ? list.slice(0, 40).map(x => {
     const k = NOTIF_KIND[x.kind] || ['', ''];
     return `<a class="item notif${x.read ? '' : ' unread'}" href="${esc(x.href || '#/home')}" data-act="notifopen" data-id="${esc(x.id)}">
       <div class="row between"><b>${esc(x.title)}</b>${badge(k[0], k[1])}</div>
       ${x.body ? `<p class="small nbody">${esc(x.body)}</p>` : ''}
       <span class="small mute">${new Date(x.at).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${x.by ? ' · ' + esc(x.by) : ''}</span></a>`;
   }).join('') + (list.length > 40 ? `<p class="small mute">і ще ${list.length - 40}…</p>` : '') : empty('Сповіщень немає')) +
-    `<div class="row gap wrap dlg-foot">${list.length ? '<button type="button" class="btn small ghost" data-act="notifread">✓ Усі прочитано</button><button type="button" class="btn small ghost" data-act="notifclear">Очистити</button>' : ''}<a class="btn small ghost" href="#/notifs">⚙️ Налаштування сповіщень</a></div>`;
+    `<div class="row gap wrap dlg-foot">${list.length ? '<button type="button" class="btn small ghost" data-act="notifclear">Очистити список</button>' : ''}<a class="btn small ghost" href="#/notifs">⚙️ Налаштування сповіщень</a></div>`;
 }
 const NOTIF_KIND = { task: ['Завдання', 'pri'], news: ['Новина', 'ok'], mat: ['Матеріали', 'warn'] };
 // Налаштування сповіщень — блок на вкладці «Загальні» Налаштувань; старе посилання #/notifs відкриває Налаштування на цьому блоці
 ROUTES.notifs = () => ROUTES.settings();
-function notifSettingsHtml() {
-  const p = notifPrefs();
-  const sysOk = 'Notification' in window;
-  const perm = sysOk ? Notification.permission : 'unsupported';
-  let h = pushCard();
-  const sysTxt = !sysOk ? '<span class="mute">цей браузер не підтримує сповіщення — встановіть портал на головний екран</span>'
-    : perm === 'denied' ? '<span class="bad">заборонено в налаштуваннях браузера/телефону — дозвольте сповіщення для сайту порталу</span>'
-    : p.sys && perm === 'granted' ? '<span class="ok">увімкнено</span>' : '<span class="mute">вимкнено</span>';
-  h += card('Сповіщення', `
-    <div class="f"><span>Сповіщення на телефоні (як у месенджерах)</span><div class="small">${sysTxt}</div>
-      <div class="row gap">${sysOk && perm !== 'denied' ? (p.sys && perm === 'granted' ? '<button type="button" class="btn small ghost" data-act="notifsys" data-v="0">Вимкнути</button><button type="button" class="btn small ghost" data-act="notiftest">Перевірити</button>' : '<button type="button" class="btn small primary" data-act="notifsys" data-v="1">🔔 Увімкнути</button>') : ''}</div></div>
-    <div class="f"><span>Зміни завдань по обʼєктах</span>${seg('np_tasks', [['mine', 'Мої бригади'], ['all', 'Усі бригади'], ['off', 'Вимкнено']], p.tasks).replace(/data-act="set"/g, 'data-act="notifpref"')}</div>
-    <div class="f"><span>Нові новини</span>${seg('np_news', [['1', 'Так'], ['0', 'Ні']], p.news ? '1' : '0').replace(/data-act="set"/g, 'data-act="notifpref"')}</div>
-    <div class="f"><span>Нові PDF-матеріали до обʼєктів</span>${seg('np_mats', [['1', 'Так'], ['0', 'Ні']], p.mats ? '1' : '0').replace(/data-act="set"/g, 'data-act="notifpref"')}</div>
-    <p class="small mute">Портал перевіряє зміни при відкритті і кожні 2 хвилини, поки він відкритий. ${pushOn() ? 'Коли портал закрито — сповіщення приходять через «Сповіщення на телефон, коли портал закрито» (вгорі).' : 'Щоб сповіщення приходили й тоді, коли портал закрито, — увімкніть «Сповіщення на телефон, коли портал закрито» (вгорі).'} <b>Ваші власні зміни не сповіщаються</b> — сповіщення приходять про зміни, внесені іншими працівниками.</p>
-    <div class="row gap wrap"><span class="small">Остання перевірка: <b>${MODE === 'live' ? (DB.lastSync ? new Date(DB.lastSync).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : '—') : 'демо'}</b>${DB.error ? ' · <span class="bad">' + esc(DB.error) + '</span>' : ''}</span>${MODE === 'live' ? '<button type="button" class="btn small ghost" data-act="sync">🔄 Перевірити зараз</button>' : ''}</div>`);
-  return '<div id="notifset"></div>' + h;
-}
+function notifSettingsHtml() { return '<div id="notifset"></div>' + pushCard(); }
 ACTS.notifopen = d => { notifSave(notifList().map(x => x.id === d.id ? { ...x, read: true } : x)); const x = notifList().find(y => y.id === d.id); go(x && x.href || '#/home'); };
 ACTS.notifread = () => { notifSave(notifList().map(x => ({ ...x, read: true }))); render(); };
 ACTS.notifclear = async () => { if (!await ask('Видалити всі сповіщення з цього пристрою?', 'Очистити')) return; notifSave([]); render(); };
@@ -753,7 +738,7 @@ function pushCard() {
   else if (on) { st = '<span class="ok">увімкнено на цьому пристрої</span>'; btns = '<button type="button" class="btn small ghost" data-act="pushtest">Надіслати тест</button><button type="button" class="btn small ghost" data-act="pushoff">Вимкнути</button>'; }
   else { st = '<span class="mute">вимкнено на цьому пристрої</span>'; btns = '<button type="button" class="btn small primary" data-act="pushon">📲 Увімкнути</button>'; }
   let h = `<div class="f"><span>Стан</span><div class="small">${st}</div><div class="row gap wrap">${btns}</div></div>
-    <p class="small mute">Як у месенджерах: телефон покаже сповіщення про нові й змінені завдання, новини та PDF-матеріали, навіть коли портал закрито. Що саме надходить — налаштовується нижче («Зміни завдань по обʼєктах», «Нові новини», «Нові PDF-матеріали»). Увімкніть на кожному телефоні окремо.</p>`;
+    <p class="small mute">Як у месенджерах: телефон покаже сповіщення про нові й змінені завдання, новини та PDF-матеріали, навіть коли портал закрито. Увімкніть на кожному телефоні окремо.</p>`;
   if (isLead() && MODE === 'live') {
     h += `<details class="pushadm"${url ? '' : ' open'}><summary class="small"><b>⚙️ Сервер сповіщень (керівник)</b> — ${url ? '<span class="ok">підключено</span>' : '<span class="warn">не підключено</span>'}</summary>
       <ol class="small">
