@@ -148,12 +148,14 @@ function matBtnHtml(t) {
   return `<span role="button" tabindex="0" class="btn small ghost matbtn" data-act="objmat" data-id="${esc(t.id)}" title="PDF-матеріали до робіт на обʼєкті">📎 Матеріали${n ? ' · ' + n : ''}</span>`;
 }
 ACTS.objmat = d => { UI.matBack = location.hash && !location.hash.startsWith('#/objmat') ? location.hash : (UI.matBack || '#/tasks'); go('#/objmat/' + d.id); };
+/** «Назад» з екранів завдання: на картку обʼєкта, якщо прийшли з неї, інакше — fallback. */
+function objBack(t, fb) { const p = UI.prevRoute || ''; return t && (p.startsWith('#/object/' + t.objectId) || p.startsWith('#/tobj/' + t.id)) ? p : fb; }
 ROUTES.objmat = tid => {
   if (isVisitor()) return denied();
   const t = get('Завдання', tid); if (!t) return notFound();
   const o = taskObj(t) || {};
   const list = objMats(t.objectId);
-  const back = UI.matBack || '#/tasks';
+  const back = objBack(t, UI.matBack || '#/tasks');
   let h = `<div class="note">${esc(o.short || '')}${o.name ? ' · ' + esc(o.name) : ''}<br><span class="small">${brName(t.brigade)} · ${uaDate(t.dateFrom)} – ${uaDate(t.dateTo || t.dateFrom)}</span></div>`;
   h += card('Матеріали до робіт на обʼєкті' + (list.length ? ' · ' + list.length : ''), list.length ? list.map(matItem).join('') : empty('Матеріалів ще немає'));
   const dr = UI.draft['objmat:' + tid] || {};
@@ -647,7 +649,7 @@ ROUTES.dayplan = id => {
     days.map(dd => { const wd = new Date(dd + 'T12:00:00').getDay(); return `<tr class="${wd === 0 || wd === 6 ? 'we' : ''}"><th>${uaDate(dd).slice(0, 5)}<small>${WD_SHORT[wd]}</small></th>${keys.map(k => `<td><input type="number" inputmode="decimal" min="0" step="any" name="p_${dd}_${k}" value="${esc(d['p_' + dd + '_' + k] ?? '')}"></td>`).join('')}<td><input type="text" name="n_${dd}" value="${esc(d['n_' + dd] || '')}" placeholder="напр. RT ділянка 1"></td></tr>`; }).join('') +
     `</tbody></table></div><p class="small mute" id="dpsum"></p>`;
   setTimeout(() => updDpSum(id), 0);
-  return page('План робіт по днях', card('Обʼєкт', head) + card('План по днях', form('dayplan', id, grid, { submit: 'Зберегти план' })), '#/taskform/' + id);
+  return page('План робіт по днях', card('Обʼєкт', head) + card('План по днях', form('dayplan', id, grid, { submit: 'Зберегти план' })), objBack(t, '#/taskform/' + id));
 };
 function updDpSum(id) {
   const t = get('Завдання', id), f = $('form[data-form=dayplan]'), el = $('#dpsum'); if (!t || !f || !el) return;
@@ -785,7 +787,7 @@ ROUTES.objdocs = id => {
     fChk('Запамʼятати email, ставку пересувних і машино-години', 'remember', d.remember) +
     `<p class="small mute">Буде сформовано 3 документи за шаблонами попереднього порталу: звіт про виконання завдання з пересувним характером робіт, табель перебування працівників і реєстр машин і механізмів. Файли (xlsx) збережуться на Google Диску в папці «Звіти для замовника / ${esc(x.from.slice(0, 7))}» і прийдуть листом на вказаний email.</p>`,
     { submit: 'Сформувати й надіслати' }));
-  return page('Табеля для замовника', h, '#/plan');
+  return page('Табеля для замовника', h, objBack(t, '#/plan'));
 };
 ONCHANGE.objdocs = d => { UI.draft['objdocs'] = d; };
 FORMS.objdocs = async (d, id) => {
@@ -971,7 +973,7 @@ ROUTES.matreq = id => {
     fChk('Запамʼятати email', 'remember', d.remember) +
     `<p class="small mute">Буде сформовано 2 вимоги (docx, А4 книжкова) за шаблонами: на плівку рентгенівську і на реактиви (проявник, фіксаж — у стовпці «Затребувано»). Файли збережуться на Google Диску в папці «Вимоги на матеріали / ${esc(x.from.slice(0, 7))}» і прийдуть листом на вказаний email.</p>`,
     { submit: 'Сформувати й надіслати' }));
-  return page('Списання матеріалів', h, '#/plan');
+  return page('Списання матеріалів', h, objBack(t, '#/plan'));
 };
 ONCHANGE.matreq = d => { UI.draft['matreq'] = d; };
 FORMS.matreq = async (d, id) => {
@@ -1092,7 +1094,7 @@ ROUTES.pmm = id => {
       `<p class="small mute">Для кожної електростанції буде сформовано 2 документи за шаблонами: акт на списання ПММ (docx, А4 книжкова, односторонній друк) і відомість використання ПММ (xlsx, А4 книжкова, двосторонній друк: заправка — з лицьового боку, витрати — зі зворотного). Файли збережуться на Google Диску в папці «Списання ПММ / ${esc(x.from.slice(0, 7))}» і прийдуть листом на вказаний email.</p>`,
       { submit: 'Сформувати й надіслати' }));
   }
-  return page('Списання ПММ', h, '#/plan');
+  return page('Списання ПММ', h, objBack(t, '#/plan'));
 };
 ONCHANGE.pmm = d => { UI.draft['pmm'] = d; };
 FORMS.pmm = async (d, id) => {

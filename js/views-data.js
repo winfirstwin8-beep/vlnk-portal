@@ -638,7 +638,11 @@ ROUTES.object = (id, tid) => {
   const Y = String(new Date().getFullYear());
   const monthly = obj(o.monthly);
   const coords = num(o.lat) && num(o.lng) ? `<a href="https://maps.google.com/?q=${num(o.lat)},${num(o.lng)}" target="_blank" rel="noopener">${num(o.lat)}, ${num(o.lng)} ↗</a>` : '';
-  let h = `<div class="objhead"><h2>${esc(o.short || '')}</h2><p>${esc(o.name || '')}</p></div>`;
+  const head = `<div class="objhead"><h2>${esc(o.short || '')}</h2><p>${esc(o.name || '')}</p></div>`;
+  // вкладки картки обʼєкта: Паспорт · Завдання · Матеріали · Протоколи · Звіти · Документи
+  if (UI.otabObj !== id) { UI.otabObj = id; UI.otab = 'pass'; }
+  const T = { pass: '', tasks: '', mat: '', proto: '', reps: '', docs: '' };
+  let h = '';
   h += card('Паспорт обʼєкта', kv([
     ['Статус', objStBadge(o.status)], ['ЛВУМГ', esc(o.lvumg)], ['Промисловий майданчик', esc(o.site)], ['Населений пункт', esc(o.settlement)],
     ['Відповідальний від замовника', respText(o)], ['Посада відповідального', esc(o.contactPos || (objResp(o) || {}).posada || '')], ['Автомобіль', objCarText(o)], ['Дорога', [o.distBase ? 'від бази ' + esc(o.distBase) + ' км' : '', o.distObj ? 'до обʼєкта ' + esc(o.distObj) + ' км' : '', o.travelTime ? 'у дорозі ' + esc(o.travelTime) : ''].filter(Boolean).join(' · ')], ['Координати', coords],
@@ -662,6 +666,7 @@ ROUTES.object = (id, tid) => {
     ['Планова дата початку 2026', uaDate(o.start2026)], ['Планова дата початку 2027', uaDate(o.start2027)]
   ]) + (mrows.length ? `<h3>${Y}: план (м) і виконання по місяцях</h3>` + table(['Місяць', 'План, м', 'RT, ст.', 'VT-W, ст.', 'VT-S+UT-S, дм²'], mrows.map(r => [r[0], r[1] ? fmtN(r[1]) : '—', fmtN(r[2]), fmtN(r[3]), fmtN(r[4])]), 'num first') : ''));
 
+  T.pass = h; h = '';
   const byD = diamBreakdown(reps);
   if (byD.length) {
     const cols = METHODS.filter(m => byD.some(x => x[MKEY[m]]));
@@ -678,18 +683,34 @@ ROUTES.object = (id, tid) => {
     ...(s.ptMat ? [['Матеріали PT, компл.', '—', fmtN(s.ptMat), '']] : [])
   ].filter(r => r[1] !== '—' || r[2] !== '0')) + kv([['Пальне на обʼєкті', Object.entries(s.fuel).map(([f, l]) => esc(f) + ': ' + fmtN(l) + ' л').join(', ') || '—'], ['Пробіг', fmtN(s.km) + ' км'], ['Мотогодини електростанцій', fmtN(s.genH)]]));
 
+  T.mat = h; h = '';
   const tasks = all('Завдання').filter(t => t.objectId === id).sort((a, b) => String(b.dateFrom).localeCompare(String(a.dateFrom)));
   h += card('Завдання', tasks.length ? tasks.map(t => `<div class="item${ct && t.id === ct.id ? ' cur' : ''}"><b>${brName(t.brigade)}</b>${orderInfo(t)}<span class="small mute">${uaDate(t.dateFrom)} – ${uaDate(t.dateTo)} · ${esc(taskStatus(t))} · ${esc(methodsOf(t.methods).join(', '))}${t.requestNo ? ' · заявка № ' + esc(t.requestNo) : ''}</span></div>`).join('') : empty('Завдань не було'));
-  h += protoSection(id, ct && ct.objectId === id ? ct.id : undefined);
+  // дії по кожному завданню — на вкладках «Завдання» і «Документи»
+  const lead = isLead(), vis = isVisitor();
+  const tlab = t => `${brName(t.brigade)} · ${uaDate(t.dateFrom)} – ${uaDate(t.dateTo)}`;
+  if (!vis) h += tasks.length ? card('По завданнях', tasks.slice(0, 12).map(t => `<div class="item${ct && t.id === ct.id ? ' cur' : ''}"><b>${tlab(t)}</b><div class="row gap wrap">${lead ? `<a class="btn small ghost" href="#/dayplan/${esc(t.id)}">🗓️ План по днях</a>` : ''}<a class="btn small ghost" href="#/objmat/${esc(t.id)}">📎 Матеріали (PDF)</a></div>${t.dateFrom ? dayPlanTable(t, { compact: true }) : ''}</div>`).join('')) : '';
+  T.tasks = h; h = '';
+  T.proto = protoSection(id, ct && ct.objectId === id ? ct.id : undefined);
+  if (!vis) {
+    let d = `<div class="row gap wrap"><a class="btn ghost" href="#/gen/tabel/${esc(id)}">Табель по обʼєкту</a><a class="btn ghost" href="#/gen/fuel/${esc(id)}">Акт палива</a></div>`;
+    if (lead && tasks.length) d += tasks.slice(0, 12).map(t => `<div class="item"><b>${tlab(t)}</b><div class="row gap wrap"><a class="btn small ghost" href="#/objdocs/${esc(t.id)}">Робота бригади на обʼєкті</a><a class="btn small ghost" href="#/matreq/${esc(t.id)}">Списання матеріалів</a><a class="btn small ghost" href="#/pmm/${esc(t.id)}">Списання ПММ</a></div></div>`).join('');
+    T.docs = card('Документи обʼєкта', d + '<p class="small mute">Звіт про пересувний, табель і табель машин (Робота бригади), відомість і акт палива, списання матеріалів — по кожному завданню.</p>');
+  }
 
   const ppl = {};
   reps.forEach(r => arr(r.workers).forEach(w => { (ppl[w] = ppl[w] || new Set()).add(r.date); }));
   if (Object.keys(ppl).length) h += card('Працювали на обʼєкті', `<p class="small">${Object.entries(ppl).map(([w, ds]) => esc(shortName(personName(w))) + ' — ' + ds.size + ' дн.').join('<br>')}</p>`);
   const last = reps.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
   h += card('Звіти', last.length ? last.slice(0, 15).map(reportItem).join('') + (last.length > 15 ? `<p class="small mute">…ще ${last.length - 15}</p>` : '') : empty('Звітів ще немає'));
-  if (!isVisitor()) h += `<div class="row gap"><a class="btn ghost" href="#/gen/tabel/${esc(id)}">Табель по обʼєкту</a><a class="btn ghost" href="#/gen/fuel/${esc(id)}">Акт палива</a></div>`;
+  T.reps = h;
+  const tabs = [['pass', 'Паспорт'], ['tasks', 'Завдання'], ['mat', 'Матеріали'], ['proto', 'Протоколи'], ['reps', 'Звіти'], ['docs', 'Документи']].filter(([k]) => T[k]);
+  const cur = T[UI.otab] ? UI.otab : 'pass';
+  h = head + `<nav class="subtabs" aria-label="Вкладки обʼєкта">${tabs.map(([k, n]) => `<button type="button" class="${k === cur ? 'on' : ''}" data-act="otab" data-v="${k}"${k === cur ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</nav>` + T[cur];
   return page('Обʼєкт', h, ct ? '#/tasks' : '#/objects');
 };
+
+ACTS.otab = d => { UI.otab = d.v; render(); };
 
 ROUTES.objform = (id = 'new') => {
   if (!isLead()) return denied();

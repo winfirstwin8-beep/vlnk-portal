@@ -16,7 +16,11 @@ function route() {
   const parts = raw.split('/').map(decodeURIComponent);
   return { name: parts[0], args: parts.slice(1), raw };
 }
-function go(h) { closeDlg(); if (location.hash === h) render(); else location.hash = h; }
+function go(h) {
+  const nm = String(h).replace(/^#\/?/, '').split('/')[0];
+  if (DLG_ROUTES.includes(nm) && curRoute && ME) { openDlg('route', h); return; }
+  closeDlg(); if (location.hash === h) render(); else location.hash = h;
+}
 const NAV_GROUP = {
   home: 'home', tasks: 'tasks', taskform: 'tasks', tobj: 'tasks', brigades: 'tasks',
   reports: 'reports', reportform: 'reports', report: 'reports',
@@ -26,26 +30,37 @@ const NAV_GROUP = {
 // ───────── вкладки розділів: кілька маршрутів показано як один екран з вкладками ─────────
 const HUBS = {
   proto: () => [['#/protocols', 'Протоколи'], ['#/protomon', 'Моніторинг по обʼєктах']],
-  staff: () => [['#/staff', 'Працівники'], ['#/visitors', 'Відповідальні замовника', isLead()], ['#/hiddenstaff', 'Приховані', isLead()]],
-  docs: () => [['#/docs', 'Інструкції'], ['#/ackmatrix', 'Журнал ознайомлення', !isVisitor()]],
-  nd: () => [['#/nd', 'НД'], ['#/ackmatrix/nd', 'Журнал ознайомлення', !isVisitor()]],
+  plan: () => [['#/plan', 'Календар'], ['#/brigades', 'Склад бригад']],
+  people: () => [['#/staff', 'Працівники'], ['#/visitors', 'Відповідальні замовника', isLead()], ['#/certs', 'Сертифікати'], ['#/vac', 'Відпустки'], ['#/ppe', 'ЗІЗ'], ['#/idk', 'ІДК'], ['#/hiddenstaff', 'Приховані', isLead()]],
+  ohs: () => [['#/brief', 'Інструктажі'], ['#/acq', 'Ознайомлення'], ['#/docs', 'Інструкції'], ['#/nd', 'НД'], ['#/ackmatrix', 'Журнал ознайомлення']],
+  equip: () => [['#/equip', 'Прилади'], ['#/kit', 'Комплектація авто'], ['#/kitnorm', 'Норми комплектації', isLead()]],
+  tech: () => [['#/fleet', 'Авто й генератори', isLead()], ['#/fuel', 'Паливо'], ['#/norms', 'Норми матеріалів']],
   settings: () => [['#/settings', 'Загальні'], ['#/access', 'Доступ', isLead()], ['#/m365', 'Microsoft 365', isLead() || isM365()]]
 };
-const HUB_OF = { protocols: 'proto', protomon: 'proto', staff: 'staff', visitors: 'staff', hiddenstaff: 'staff', docs: 'docs', nd: 'nd', settings: 'settings', notifs: 'settings', access: 'settings', m365: 'settings' };
+/** Назва розділу в заголовку екрана (для розділів, зібраних з кількох колишніх екранів). */
+const HUB_TITLE = { people: 'Люди', ohs: 'Охорона праці й документи', equip: 'Обладнання', tech: 'Техніка й матеріали', plan: 'Планування' };
+const HUB_OF = { protocols: 'proto', protomon: 'proto', plan: 'plan', brigades: 'plan',
+  staff: 'people', visitors: 'people', hiddenstaff: 'people', certs: 'people', vac: 'people', ppe: 'people', idk: 'people',
+  brief: 'ohs', acq: 'ohs', docs: 'ohs', nd: 'ohs', ackmatrix: 'ohs',
+  equip: 'equip', kit: 'equip', kitnorm: 'equip', fleet: 'tech', fuel: 'tech', norms: 'tech',
+  settings: 'settings', notifs: 'settings', access: 'settings', m365: 'settings' };
 function hubFor(r) {
-  const k = r.name === 'ackmatrix' ? (r.args[0] === 'nd' ? 'nd' : 'docs') : HUB_OF[r.name];
-  if (!k || (r.name === 'protocols' && r.args[0])) return null;
+  const k = HUB_OF[r.name];
+  if (!k || (r.name === 'protocols' && r.args[0]) || isVisitor() && k !== 'proto' && k !== 'settings') return null;
   const items = HUBS[k]().filter(i => i[2] !== false);
   if (items.length < 2) return null;
-  const cur = r.name === 'notifs' ? '#/settings' : '#/' + r.name + (r.name === 'ackmatrix' && r.args[0] ? '/' + r.args[0] : '');
-  return { items, cur };
+  const cur = r.name === 'notifs' ? '#/settings' : '#/' + r.name;
+  return { k, items, cur, title: HUB_TITLE[k] };
 }
 function subTabs(hub) {
   return `<nav class="subtabs" aria-label="Вкладки розділу">${hub.items.map(([h, t]) => `<a href="${h}"${h === hub.cur ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 }
 
 // ───────── діалоги: невеликі форми і сповіщення відкриваються поверх екрана ─────────
-const DLG_ROUTES = ['eqdocmail', 'calibmail', 'resend', 'invite'];
+const DLG_ROUTES = ['eqdocmail', 'calibmail', 'resend', 'invite',
+  // фаза 3: форми створення й редагування — вікном поверх екрана
+  'taskform', 'objform', 'personform', 'certform', 'vacform', 'briefform', 'acqform', 'docform', 'equipform', 'moveform',
+  'carform', 'genform', 'normform', 'ppeissue', 'ppeedit', 'ppenorm', 'ppeitem', 'idkform', 'kitmap'];
 const DLG = { el: null, kind: '', hash: '' };
 function closeDlg() {
   if (!DLG.el) return;
@@ -94,6 +109,7 @@ function render() {
   const fn = ROUTES[r.name] || ROUTES.home;
   const changed = r.raw !== curRoute;
   if (changed) { UI.limit = 40; UI.dirty = false; closeDlg(); }
+  if (changed && curRoute) UI.prevRoute = '#/' + curRoute.replace(/^#?\/?/, '');
   curRoute = r.raw;
   HEAD = { title: 'Портал ВЛНК', back: '' };
   let html;
@@ -101,6 +117,7 @@ function render() {
   const hub = ROUTES[r.name] ? hubFor(r) : null;
   if (hub) {
     html = subTabs(hub) + html;
+    if (hub.title) HEAD.title = hub.title;
     // між вкладками одного розділу «назад» веде не на сусідню вкладку, а туди, звідки відкрито розділ
     if (hub.items.some(i => i[0] === HEAD.back)) HEAD.back = '#/menu';
   }
@@ -121,6 +138,7 @@ function render() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.g === g));
   window.scrollTo(0, changed ? 0 : y);
   if (DLG.el) paintDlg();
+  { const st = $('.subtabs'), on = st && st.querySelector('.on'); if (on) st.scrollLeft = on.offsetLeft - st.offsetLeft - (st.clientWidth - on.offsetWidth) / 2; }
   if (changed && r.name === 'notifs') { const ns = $('#notifset'); if (ns) ns.scrollIntoView(); }
   if (focus) {
     const el = $(`[data-set="${focus.k}"]`);
@@ -673,20 +691,11 @@ ROUTES.menu = () => {
     ['#/objects', '🏗️', 'Обʼєкти', true],
     ['#/plan', '🗓️', 'Планування', !vis],
     ['#/protocols', '🧾', 'Протоколи НК', true],
-    ['#/staff', '🪪', 'Персонал', !vis],
-    ['#/certs', '📜', 'Сертифікати НК', !vis],
-    ['#/vac', '🌴', 'Відпустки', !vis],
-    ['#/ppe', '🦺', 'ЗІЗ', !vis],
+    ['#/staff', '👥', 'Люди', !vis],
+    ['#/brief', '🎓', 'Охорона праці й документи', !vis],
     ['#/equip', '🧰', 'Обладнання', !vis],
-    ['#/kit', '🚐', 'Комплектація авто', !vis],
-    ['#/brief', '🎓', 'Інструктажі з охорони праці', !vis],
-    ['#/acq', '📋', 'Ознайомлення з документами', !vis],
-    ['#/docs', '📚', 'Інструкції', !vis],
-    ['#/nd', '📘', 'НД', !vis],
-    ['#/fuel', '⛽', 'Паливо', !vis],
-    ['#/norms', '📐', 'Норми витрат матеріалів', !vis],
+    [lead ? '#/fleet' : '#/fuel', '🚗', 'Техніка й матеріали', !vis],
     ['#/gen', '📄', 'Формування документів', !vis],
-    ['#/fleet', '🚗', 'Авто та генератори', lead],
     ['#/settings', '⚙️', 'Налаштування', true]
   ];
   return page('Меню', `<div class="tiles">${tiles.filter(t => t[3]).map(t => `<a href="${t[0]}"><span>${t[1]}</span>${t[2]}</a>`).join('')}</div>`);
