@@ -16,23 +16,94 @@ function route() {
   const parts = raw.split('/').map(decodeURIComponent);
   return { name: parts[0], args: parts.slice(1), raw };
 }
-function go(h) { if (location.hash === h) render(); else location.hash = h; }
+function go(h) { closeDlg(); if (location.hash === h) render(); else location.hash = h; }
 const NAV_GROUP = {
   home: 'home', tasks: 'tasks', taskform: 'tasks', tobj: 'tasks', brigades: 'tasks',
   reports: 'reports', reportform: 'reports', report: 'reports',
-  mon: 'mon', protomon: 'mon', notifs: 'home'
+  mon: 'mon', news: 'home'
 };
+
+// ───────── вкладки розділів: кілька маршрутів показано як один екран з вкладками ─────────
+const HUBS = {
+  proto: () => [['#/protocols', 'Протоколи'], ['#/protomon', 'Моніторинг по обʼєктах']],
+  staff: () => [['#/staff', 'Працівники'], ['#/visitors', 'Відповідальні замовника', isLead()], ['#/hiddenstaff', 'Приховані', isLead()]],
+  docs: () => [['#/docs', 'Інструкції'], ['#/ackmatrix', 'Журнал ознайомлення', !isVisitor()]],
+  nd: () => [['#/nd', 'НД'], ['#/ackmatrix/nd', 'Журнал ознайомлення', !isVisitor()]],
+  settings: () => [['#/settings', 'Загальні'], ['#/notifs', 'Сповіщення'], ['#/access', 'Доступ', isLead()], ['#/m365', 'Microsoft 365', isLead() || isM365()]]
+};
+const HUB_OF = { protocols: 'proto', protomon: 'proto', staff: 'staff', visitors: 'staff', hiddenstaff: 'staff', docs: 'docs', nd: 'nd', settings: 'settings', notifs: 'settings', access: 'settings', m365: 'settings' };
+function hubFor(r) {
+  const k = r.name === 'ackmatrix' ? (r.args[0] === 'nd' ? 'nd' : 'docs') : HUB_OF[r.name];
+  if (!k || (r.name === 'protocols' && r.args[0])) return null;
+  const items = HUBS[k]().filter(i => i[2] !== false);
+  if (items.length < 2) return null;
+  const cur = '#/' + r.name + (r.name === 'ackmatrix' && r.args[0] ? '/' + r.args[0] : '');
+  return { items, cur };
+}
+function subTabs(hub) {
+  return `<nav class="subtabs" aria-label="Вкладки розділу">${hub.items.map(([h, t]) => `<a href="${h}"${h === hub.cur ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+}
+
+// ───────── діалоги: невеликі форми і сповіщення відкриваються поверх екрана ─────────
+const DLG_ROUTES = ['eqdocmail', 'calibmail', 'resend', 'invite'];
+const DLG = { el: null, kind: '', hash: '' };
+function closeDlg() {
+  if (!DLG.el) return;
+  DLG.el.remove(); DLG.el = null; DLG.kind = ''; DLG.hash = ''; UI.dirty = false;
+}
+function paintDlg() {
+  if (!DLG.el) return;
+  let title = 'Сповіщення', body;
+  if (DLG.kind === 'bell') body = bellBody();
+  else {
+    const parts = DLG.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+    const save = HEAD;
+    try { body = ROUTES[parts[0]](...parts.slice(1)); } catch (e) { console.error(e); body = `<p class="bad">Помилка відображення: ${esc(e.message)}</p>`; }
+    title = HEAD.title; HEAD = save;
+  }
+  DLG.el.querySelector('.dlg-t').textContent = title;
+  DLG.el.querySelector('.dlg-b').innerHTML = body;
+}
+function openDlg(kind, hash) {
+  closeDlg();
+  const w = document.createElement('div');
+  w.className = 'modal dlg';
+  w.innerHTML = `<div class="modal-box dlg-box" role="dialog" aria-modal="true"><div class="dlg-h"><b class="dlg-t"></b><button type="button" class="btn icon" data-act="dlgclose" aria-label="Закрити">✕</button></div><div class="dlg-b"></div></div>`;
+  w.addEventListener('click', e => { if (e.target === w) closeDlg(); });
+  document.body.appendChild(w);
+  Object.assign(DLG, { el: w, kind, hash });
+  paintDlg();
+  const f = w.querySelector('input:not([type=hidden]),select,textarea,button'); if (f) f.focus();
+}
+/** Після дії у формі: закрити діалог або повернутися на попередній екран, якщо форму відкрито як сторінку. */
+function dlgDone() { if (DLG.el) { closeDlg(); render(); } else history.back(); }
+ACTS.dlgclose = () => closeDlg();
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#/"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const name = a.getAttribute('href').slice(2).split('/')[0];
+  if (!DLG_ROUTES.includes(name)) return;
+  e.preventDefault(); e.stopPropagation();
+  openDlg('route', a.getAttribute('href'));
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && DLG.el) closeDlg(); });
 
 function render() {
   if (!ME) return;
   const r = route();
   const fn = ROUTES[r.name] || ROUTES.home;
   const changed = r.raw !== curRoute;
-  if (changed) { UI.limit = 40; UI.dirty = false; }
+  if (changed) { UI.limit = 40; UI.dirty = false; closeDlg(); }
   curRoute = r.raw;
   HEAD = { title: 'Портал ВЛНК', back: '' };
   let html;
   try { html = fn(...r.args); } catch (e) { console.error(e); html = `<div class="card"><p class="bad">Помилка відображення: ${esc(e.message)}</p></div>`; }
+  const hub = ROUTES[r.name] ? hubFor(r) : null;
+  if (hub) {
+    html = subTabs(hub) + html;
+    // між вкладками одного розділу «назад» веде не на сусідню вкладку, а туди, звідки відкрито розділ
+    if (hub.items.some(i => i[0] === HEAD.back)) HEAD.back = '#/menu';
+  }
   const y = window.scrollY;
   const focus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.set
     ? { k: document.activeElement.dataset.set, pos: document.activeElement.selectionStart } : null;
@@ -49,6 +120,7 @@ function render() {
   const g = NAV_GROUP[r.name] || 'menu';
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.g === g));
   window.scrollTo(0, changed ? 0 : y);
+  if (DLG.el) paintDlg();
   if (focus) {
     const el = $(`[data-set="${focus.k}"]`);
     if (el) { el.focus(); try { el.setSelectionRange(focus.pos, focus.pos); } catch (e) { /* не текст */ } }
@@ -595,13 +667,10 @@ ROUTES.menu = () => {
     ['#/acq', '📋', 'Ознайомлення з документами', !vis],
     ['#/docs', '📚', 'Інструкції', !vis],
     ['#/nd', '📘', 'НД', !vis],
-    ['#/protomon', '📑', 'Моніторинг протоколів', true],
     ['#/fuel', '⛽', 'Паливо', !vis],
     ['#/norms', '📐', 'Норми витрат матеріалів', !vis],
     ['#/gen', '📄', 'Формування документів', !vis],
-    ['#/news', '📰', 'Новини', true],
     ['#/fleet', '🚗', 'Авто та генератори', lead],
-    ['#/access', '🔑', 'Доступ до порталу', lead],
     ['#/settings', '⚙️', 'Налаштування', true]
   ];
   return page('Меню', `<div class="tiles">${tiles.filter(t => t[3]).map(t => `<a href="${t[0]}"><span>${t[1]}</span>${t[2]}</a>`).join('')}</div>`);
@@ -616,12 +685,22 @@ function updateBell() {
   b.classList.toggle('has', !!n);
   b.title = n ? 'Сповіщення: нових ' + n : 'Сповіщення';
 }
-ACTS.notifs = () => go('#/notifs');
+ACTS.notifs = () => { if (DLG.el && DLG.kind === 'bell') closeDlg(); else openDlg('bell'); };
+/** Вміст панелі сповіщень (відкривається дзвіночком угорі). */
+function bellBody() {
+  const list = notifList();
+  return (list.length ? list.slice(0, 40).map(x => {
+    const k = NOTIF_KIND[x.kind] || ['', ''];
+    return `<a class="item notif${x.read ? '' : ' unread'}" href="${esc(x.href || '#/home')}" data-act="notifopen" data-id="${esc(x.id)}">
+      <div class="row between"><b>${esc(x.title)}</b>${badge(k[0], k[1])}</div>
+      ${x.body ? `<p class="small nbody">${esc(x.body)}</p>` : ''}
+      <span class="small mute">${new Date(x.at).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${x.by ? ' · ' + esc(x.by) : ''}</span></a>`;
+  }).join('') + (list.length > 40 ? `<p class="small mute">і ще ${list.length - 40}…</p>` : '') : empty('Сповіщень немає')) +
+    `<div class="row gap wrap dlg-foot">${list.length ? '<button type="button" class="btn small ghost" data-act="notifread">✓ Усі прочитано</button><button type="button" class="btn small ghost" data-act="notifclear">Очистити</button>' : ''}<a class="btn small ghost" href="#/notifs">⚙️ Налаштування сповіщень</a></div>`;
+}
 const NOTIF_KIND = { task: ['Завдання', 'pri'], news: ['Новина', 'ok'], mat: ['Матеріали', 'warn'] };
 ROUTES.notifs = () => {
   const list = notifList();
-  const filt = UI.nkind || 'all';
-  const shown = list.filter(x => filt === 'all' || x.kind === filt);
   const p = notifPrefs();
   const sysOk = 'Notification' in window;
   const perm = sysOk ? Notification.permission : 'unsupported';
@@ -637,17 +716,7 @@ ROUTES.notifs = () => {
     <div class="f"><span>Нові PDF-матеріали до обʼєктів</span>${seg('np_mats', [['1', 'Так'], ['0', 'Ні']], p.mats ? '1' : '0').replace(/data-act="set"/g, 'data-act="notifpref"')}</div>
     <p class="small mute">Портал перевіряє зміни при відкритті і кожні 2 хвилини, поки він відкритий. ${pushOn() ? 'Коли портал закрито — сповіщення приходять через «Сповіщення на телефон, коли портал закрито» (вгорі).' : 'Щоб сповіщення приходили й тоді, коли портал закрито, — увімкніть «Сповіщення на телефон, коли портал закрито» (вгорі).'} <b>Ваші власні зміни не сповіщаються</b> — сповіщення приходять про зміни, внесені іншими працівниками.</p>
     <div class="row gap wrap"><span class="small">Остання перевірка: <b>${MODE === 'live' ? (DB.lastSync ? new Date(DB.lastSync).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : '—') : 'демо'}</b>${DB.error ? ' · <span class="bad">' + esc(DB.error) + '</span>' : ''}</span>${MODE === 'live' ? '<button type="button" class="btn small ghost" data-act="sync">🔄 Перевірити зараз</button>' : ''}</div>`);
-  const cnt = k => list.filter(x => k === 'all' || x.kind === k).length;
-  h += `<div class="row between wrap">${seg('nkind', [['all', 'Усі · ' + cnt('all')], ['task', 'Завдання · ' + cnt('task')], ['news', 'Новини · ' + cnt('news')], ['mat', 'Матеріали · ' + cnt('mat')]], filt)}</div>`;
-  h += card('Сповіщення', shown.length ? shown.map(x => {
-    const k = NOTIF_KIND[x.kind] || ['', ''];
-    return `<a class="item notif${x.read ? '' : ' unread'}" href="${esc(x.href || '#/home')}" data-act="notifopen" data-id="${esc(x.id)}">
-      <div class="row between"><b>${esc(x.title)}</b>${badge(k[0], k[1])}</div>
-      ${x.body ? `<p class="small nbody">${esc(x.body)}</p>` : ''}
-      <span class="small mute">${new Date(x.at).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${x.by ? ' · ' + esc(x.by) : ''}</span></a>`;
-  }).join('') : empty('Сповіщень немає'),
-    list.length ? `<span class="row gap"><button type="button" class="btn small ghost" data-act="notifread">✓ Усі прочитано</button><button type="button" class="btn small ghost" data-act="notifclear">Очистити</button></span>` : '');
-  return page('Сповіщення', h, '#/home');
+  return page('Сповіщення', h, '#/menu');
 };
 ACTS.notifopen = d => { notifSave(notifList().map(x => x.id === d.id ? { ...x, read: true } : x)); const x = notifList().find(y => y.id === d.id); go(x && x.href || '#/home'); };
 ACTS.notifread = () => { notifSave(notifList().map(x => ({ ...x, read: true }))); render(); };
@@ -762,8 +831,6 @@ ROUTES.settings = () => {
     ['У черзі на відправку', String(DB.pending) + (DB.upTasks.size ? ' + файлів: ' + DB.upTasks.size : '')],
     ['Помилка', DB.error ? `<span class="bad">${esc(DB.error)}</span>` : '']
   ]) + (MODE === 'live' ? `<div class="row gap"><button class="btn primary" data-act="sync">Синхронізувати зараз</button>${isLead() ? '<button class="btn ghost" data-act="fullsync">Повне оновлення</button>' : ''}</div>` : ''));
-  if (isLead() || isM365()) h += card('Microsoft 365', `<p class="small">${isM365() ? 'Портал працює з SharePoint.' : 'Перехід порталу на SharePoint і вхід корпоративним обліковим записом.'}</p><a class="btn ghost" href="#/m365">Microsoft 365 ›</a>`);
-  h += card('Сповіщення', `<p class="small">Повідомлення про зміни завдань по обʼєктах, нові новини та PDF-матеріали.</p><a class="btn ghost" href="#/notifs">🔔 Сповіщення${notifUnread() ? ' · ' + notifUnread() : ''}</a>`);
   if (installPrompt) h += card('Застосунок', `<p>Встановіть портал на телефон — він відкриватиметься як звичайний застосунок і працюватиме без інтернету.</p><button class="btn primary" data-act="install">Встановити на телефон</button>`);
   else h += card('Встановлення на телефон', `<p class="small">Android (Chrome): меню ⋮ → «Додати на головний екран».<br>iPhone (Safari): «Поділитися» → «На екран Додому».</p>`);
   if (isLead()) {

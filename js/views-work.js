@@ -881,13 +881,13 @@ FORMS.resend = async (d, key) => {
   if (MODE === 'demo') {
     UI.dirty = false;
     await ask(`ДЕМО: у робочій версії вже сформовані документи «${RESEND_KIND[t]}» буде надіслано на ${email}.`, 'Зрозуміло', 'Закрити');
-    return history.back();
+    return dlgDone();
   }
   if (!navigator.onLine) return toast('Потрібен інтернет');
   toast('Надсилаю…');
   const res = await api({ action: 'resenddocs', table: t, id, email }, 120000).catch(e => ({ ok: false, error: e.message }));
   if (!res.ok) return toast('Не надіслано: ' + (res.error === 'Невідома дія' ? 'оновіть серверну частину порталу' : res.error));
-  UI.dirty = false; savedMsg('Документи надіслано на ' + email); history.back();
+  UI.dirty = false; savedMsg('Документи надіслано на ' + email); dlgDone();
 };
 // ═════════ СПИСАННЯ МАТЕРІАЛІВ (вимоги на рентгенплівку і реактиви) ═════════
 const MALE_A = ['Микола', 'Ілля', 'Кузьма', 'Фома', 'Сава', 'Лука', 'Хома', 'Никита', 'Мина'];

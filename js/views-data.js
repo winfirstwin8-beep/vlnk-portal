@@ -622,44 +622,16 @@ function objCarText(o) {
   return cars.map(([id, n]) => esc(carName(id)) + ` <span class="small mute">(Б${esc(n)})</span>`).join('<br>');
 }
 
-// Картка обʼєкта зі сторінки «Завдання» (для працівника): паспорт, виконано/заплановано, накази
+// Картку завдання обʼєднано з карткою обʼєкта: старі посилання #/tobj/<id> відкривають обʼєкт із блоком цього завдання
 ROUTES.tobj = tid => {
   const t = get('Завдання', tid);
-  if (!t) return notFound();
-  const o = get('Обʼєкти', t.objectId);
-  if (!o) return notFound();
-  const len = num(o.length);
-  const coords = num(o.lat) && num(o.lng) ? `<a href="https://maps.google.com/?q=${num(o.lat)},${num(o.lng)}" target="_blank" rel="noopener">${num(o.lat)}, ${num(o.lng)} ↗</a>` : '';
-  let h = `<div class="objhead"><h2>${esc(o.short || '')}</h2><p>${esc(o.name || '')}</p></div>`;
-  h += card('Паспорт обʼєкта', kv([
-    ['Статус', objStBadge(o.status)], ['ЛВУМГ', esc(o.lvumg)], ['Промисловий майданчик', esc(o.site)], ['Населений пункт', esc(o.settlement)],
-    ['Відповідальний від замовника', respText(o)], ['Посада відповідального', esc(o.contactPos || (objResp(o) || {}).posada || '')], ['Табельний № відповідального', esc(respTab(o)) || (o.contact ? '<span class="mute">—</span>' : '')], ['Дорога', [o.distBase ? 'від бази ' + esc(o.distBase) + ' км' : '', o.distObj ? 'до обʼєкта ' + esc(o.distObj) + ' км' : '', o.travelTime ? 'у дорозі ' + esc(o.travelTime) : ''].filter(Boolean).join(' · ')], ['Координати', coords],
-    ['СО/ТОРО замовлення', esc(o.soOrder)], ['СО/ТОРО підзамовлення', esc(o.soSubOrder)], ['№ ICP', esc(o.icp)], ['Пропонований готель', esc(o.hotel)],
-    ['Діаметр', o.diameter ? 'Ø ' + esc(o.diameter) + ' мм' : ''], ['Довжина ділянок ремонту', len ? fmtN(len) + ' м' : ''],
-    ['Види робіт', esc(arr(o.workTypes).join(', '))], ['Методи НК', esc(methodsOf(o.methods).join(', '))], ['Примітка', esc(o.note)]
-  ]));
-  h += card('Бригада та автомобіль', taskCrewHtml(t));
-  if (t.dateFrom) h += card('План робіт по днях · ' + uaDate(t.dateFrom) + ' – ' + uaDate(t.dateTo || t.dateFrom), dayPlanTable(t).replace(/^<div class="dayplan"><div class="row between">[\s\S]*?<\/div>/, '<div class="dayplan">') || empty('План не складено'));
-  // усе — за поточний місяць: завдання обʼєкта цього місяця, їх план і звіти за місяць
-  const m = ym(today());
-  const mFrom = m + '-01', mTo = monthEnd(m);
-  const tasks = all('Завдання').filter(x => x.objectId === o.id && (x.month === m || (String(x.dateFrom) <= mTo && String(x.dateTo || x.dateFrom) >= mFrom)))
-    .sort((a, b) => String(a.dateFrom).localeCompare(String(b.dateFrom)));
-  const fact = agg(all('Звіти').filter(r => r.objectId === o.id && ym(r.date) === m));
-  const plan = {};
-  tasks.forEach(x => Object.entries(planOf(x)).forEach(([k, v]) => { plan[k] = (plan[k] || 0) + v; }));
-  const keys = donePlanKeys(fact, plan, tasks.flatMap(x => methodsOf(x.methods)));
-  h += card('Виконання · ' + monthName(m), `<p class="small mute">${tasks.length ? tasks.map(x => brName(x.brigade) + ' · ' + uaDate(x.dateFrom) + ' – ' + uaDate(x.dateTo)).join('; ') : 'У цьому місяці завдань на обʼєкті немає'}</p>` +
-    (keys.length ? kpis(keys.map(k => [MSHORT[k] + ', ' + MU(k), `${fmtN(num(fact[k]))}<small>/${plan[k] ? fmtN(plan[k]) : '—'}</small>`])) : empty('Обсяги не заплановано')) +
-    '<p class="small mute">Формат: виконано / заплановано за поточний місяць. RT, VT-W, UT-W, PT, UTT, HB — у стиках; VT-S, UT-S — у дм².</p>');
-  h += card('Завдання · ' + monthName(m), !tasks.length ? empty('Завдань на поточний місяць немає') : tasks.map(x => `<div class="item${x.id === t.id ? ' cur' : ''}"><b>${brName(x.brigade)}</b>${orderInfo(x)}<span class="small mute">${uaDate(x.dateFrom)} – ${uaDate(x.dateTo)} · ${esc(taskStatus(x))} · ${esc(methodsOf(x.methods).join(', '))}${x.requestNo ? ' · заявка № ' + esc(x.requestNo) : ''}</span></div>`).join(''));
-  h += protoSection(o.id, t.id);
-  return page('Обʼєкт', h, '#/tasks');
+  return t ? ROUTES.object(t.objectId, tid) : notFound();
 };
 
-ROUTES.object = id => {
+ROUTES.object = (id, tid) => {
   const o = get('Обʼєкти', id);
   if (!o) return notFound();
+  const ct = tid ? get('Завдання', tid) : null;
   const reps = all('Звіти').filter(r => r.objectId === id);
   const s = agg(reps);
   const len = num(o.length);
@@ -674,6 +646,10 @@ ROUTES.object = id => {
     ['Діаметр', o.diameter ? 'Ø ' + esc(o.diameter) + ' мм' : ''], ['Довжина ділянок ремонту', len ? fmtN(len) + ' м' : ''],
     ['Види робіт', esc(arr(o.workTypes).join(', '))], ['Методи НК', esc(methodsOf(o.methods).join(', '))], ['Примітка', esc(o.note)]
   ]) + (isLead() ? `<a class="btn ghost" href="#/objform/${esc(id)}">Редагувати</a>` : ''));
+  if (ct && ct.objectId === id) {
+    h += card('Завдання · ' + brName(ct.brigade), `<p class="small mute">${uaDate(ct.dateFrom)} – ${uaDate(ct.dateTo)} · ${esc(taskStatus(ct))} · ${esc(methodsOf(ct.methods).join(', '))}${ct.requestNo ? ' · заявка № ' + esc(ct.requestNo) : ''}</p>${orderInfo(ct)}` + taskCrewHtml(ct));
+    if (ct.dateFrom) h += card('План робіт по днях · ' + uaDate(ct.dateFrom) + ' – ' + uaDate(ct.dateTo || ct.dateFrom), dayPlanTable(ct).replace(/^<div class="dayplan"><div class="row between">[\s\S]*?<\/div>/, '<div class="dayplan">') || empty('План не складено'));
+  }
   if (isLead()) h += card('Статус обʼєкта', `<div class="seg wrap">${OBJ_STATUS.map(st => `<button type="button" class="${o.status === st ? 'on' : ''}" data-act="objst" data-id="${esc(id)}" data-v="${esc(st)}">${esc(st)}</button>`).join('')}</div><p class="small mute">Натисніть, щоб змінити статус.</p>`);
 
   h += card('Виконання', kpis([...METHODS.map((m, i) => [mHead(m), mVals(s)[i]]), ['люд-год', fmtN(s.manH)], ['днів', s.days.size]]) +
@@ -703,8 +679,8 @@ ROUTES.object = id => {
   ].filter(r => r[1] !== '—' || r[2] !== '0')) + kv([['Пальне на обʼєкті', Object.entries(s.fuel).map(([f, l]) => esc(f) + ': ' + fmtN(l) + ' л').join(', ') || '—'], ['Пробіг', fmtN(s.km) + ' км'], ['Мотогодини електростанцій', fmtN(s.genH)]]));
 
   const tasks = all('Завдання').filter(t => t.objectId === id).sort((a, b) => String(b.dateFrom).localeCompare(String(a.dateFrom)));
-  h += card('Завдання', tasks.length ? tasks.map(t => `<div class="item"><b>${brName(t.brigade)}</b>${orderInfo(t)}<span class="small mute">${uaDate(t.dateFrom)} – ${uaDate(t.dateTo)} · ${esc(taskStatus(t))} · ${esc(methodsOf(t.methods).join(', '))}${t.requestNo ? ' · заявка № ' + esc(t.requestNo) : ''}</span></div>`).join('') : empty('Завдань не було'));
-  h += protoSection(id);
+  h += card('Завдання', tasks.length ? tasks.map(t => `<div class="item${ct && t.id === ct.id ? ' cur' : ''}"><b>${brName(t.brigade)}</b>${orderInfo(t)}<span class="small mute">${uaDate(t.dateFrom)} – ${uaDate(t.dateTo)} · ${esc(taskStatus(t))} · ${esc(methodsOf(t.methods).join(', '))}${t.requestNo ? ' · заявка № ' + esc(t.requestNo) : ''}</span></div>`).join('') : empty('Завдань не було'));
+  h += protoSection(id, ct && ct.objectId === id ? ct.id : undefined);
 
   const ppl = {};
   reps.forEach(r => arr(r.workers).forEach(w => { (ppl[w] = ppl[w] || new Set()).add(r.date); }));
@@ -712,7 +688,7 @@ ROUTES.object = id => {
   const last = reps.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
   h += card('Звіти', last.length ? last.slice(0, 15).map(reportItem).join('') + (last.length > 15 ? `<p class="small mute">…ще ${last.length - 15}</p>` : '') : empty('Звітів ще немає'));
   if (!isVisitor()) h += `<div class="row gap"><a class="btn ghost" href="#/gen/tabel/${esc(id)}">Табель по обʼєкту</a><a class="btn ghost" href="#/gen/fuel/${esc(id)}">Акт палива</a></div>`;
-  return page('Обʼєкт', h, '#/objects');
+  return page('Обʼєкт', h, ct ? '#/tasks' : '#/objects');
 };
 
 ROUTES.objform = (id = 'new') => {
@@ -2129,7 +2105,7 @@ ROUTES.news = () => {
       ${canReport() ? `<form class="form inline" data-form="comment" data-id="${esc(n.id)}"><input name="text" placeholder="Коментар…" autocomplete="off"><button class="btn small primary">➤</button></form>` : ''}
       ${isLead() ? `<button class="btn small danger" data-act="del" data-t="Новини" data-id="${esc(n.id)}" data-back="#/news">Видалити</button>` : ''}`);
   }).join('') || empty('Новин немає');
-  return page('Новини', h, '#/menu');
+  return page('Новини', h, '#/home');
 };
 FORMS.news = async d => { if (!need(d, [['title', 'заголовок']])) return; await save('Новини', { ...d, date: today(), author: ME.name }); UI.dirty = false; savedMsg('Опубліковано'); render(); };
 FORMS.comment = async (d, id) => { if (!d.text) return; await save('Коментарі', { newsId: id, text: d.text, date: today(), author: ME.name }); UI.dirty = false; render(); };
