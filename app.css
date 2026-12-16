@@ -434,3 +434,7 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .dlg-b .row.between { justify-content: space-between; }
 .dlg-b .card { box-shadow: none; padding-left: 0; padding-right: 0; border: 0; }
 .dlg-b .dlg-foot { margin-top: 10px; }
+
+/* v1.9.25: головна */
+.today-row .row.gap { gap: 8px; align-items: center; }
+.today-row .small.mute { display: block; margin-top: 2px; }
