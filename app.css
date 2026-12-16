@@ -439,3 +439,8 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .today-row .row.gap { gap: 8px; align-items: center; }
 .today-row .small.mute { display: block; margin-top: 2px; }
 .bell-top { position: sticky; top: 34px; z-index: 1; background: var(--card); padding: 4px 0 8px; margin-bottom: 6px; border-bottom: 1px solid var(--line); gap: 8px; flex-wrap: wrap; }
+
+/* v1.9.27: новини з ознайомленням */
+.newsnote { background: var(--pri-bg); border-left: 0; }
+.newsnote .pre { margin: 6px 0; }
+.newsnote .row.gap { margin-top: 6px; }
