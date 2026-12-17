@@ -558,6 +558,7 @@ ROUTES.home = () => {
   if (UI.whatsNew && UI.whatsNew.length) h += `<div class="note whatsnew"><div class="row between"><b>🎉 Портал оновлено до версії ${VER}</b><button class="btn small ghost" data-act="wnclose" aria-label="Закрити">✕</button></div>
     <ul>${UI.whatsNew.flatMap(v => CHANGES[v]).slice(0, 8).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
   // нові новини — як повідомлення про оновлення, з фіксацією ознайомлення
+  h += eqToConfirm().map(eqMoveBanner).join('');
   const nt = newsTodo();
   h += nt.slice(0, 3).map(newsBanner).join('') + (nt.length > 3 ? `<p class="small mute">І ще непрочитаних новин: ${nt.length - 3} — <a href="#/news">усі новини ›</a></p>` : '');
   if (MODE === 'demo') h += `<div class="note demo-note"><b>Демо-режим</b> · дані вигадані. Зараз ви: <b>${esc(roleName(ME.role))}</b>.<br>Подивитися портал очима іншої ролі:
@@ -630,7 +631,8 @@ function alerts() {
     if (truthy(p.isDriver) && p.licenseTo) { const v = validity(p.licenseTo); if (v.cls !== 'ok') out.push({ cls: v.cls, href: '#/person/' + p.id, text: `Посвідчення водія — ${esc(shortName(p.pib))}: ${v.text}` }); }
   }
   // обладнання, передане мені, — підтвердити отримання
-  for (const m of all('Переміщення')) if (m.status === 'очікує' && m.receiverId && m.receiverId === ME.personId) { const e = get('Обладнання', m.equipId) || {}; out.push({ cls: 'warn', href: '#/eqact/' + m.id, text: `Підтвердіть отримання обладнання: ${esc(e.name || '')}${e.invNo ? ' інв. ' + esc(e.invNo) : ''} (від ${esc(shortName(personName(m.authorId)))}, ${uaDate(m.date)})` }); }
+  // передане мені обладнання показується на головній окремим повідомленням (eqMoveBanner), тут не дублюється
+  if (false) for (const m of all('Переміщення')) if (m.status === 'очікує' && m.receiverId && m.receiverId === ME.personId) { const e = get('Обладнання', m.equipId) || {}; out.push({ cls: 'warn', href: '#/eqact/' + m.id, text: `Підтвердіть отримання обладнання: ${esc(e.name || '')}${e.invNo ? ' інв. ' + esc(e.invNo) : ''} (від ${esc(shortName(personName(m.authorId)))}, ${uaDate(m.date)})` }); }
   if (lead && MODE === 'live' && DB.apiVer && cmpVer(DB.apiVer, NEED_API) < 0) out.push({ cls: 'bad', href: '#/settings', text: `Серверний код (Code.gs) застарів: версія ${esc(DB.apiVer === '0' ? 'невідома' : DB.apiVer)}, потрібна ${NEED_API}. Вставте новий Code.gs і зробіть «Нова версія» розгортання.` });
   if (lead) {
     const bo = briefs().filter(b => briefOverdue(b) && briefStat(b).left);

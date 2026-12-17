@@ -2130,6 +2130,21 @@ function newsBanner(n) {
     ${n.text ? `<p class="pre">${esc(n.text)}</p>` : ''}${n.author ? `<p class="small mute">${esc(n.author)}</p>` : ''}
     <div class="row gap wrap"><button type="button" class="btn small primary" data-act="newsack" data-id="${esc(n.id)}">✓ Ознайомився(-лась)</button><a class="small" href="#/news">Усі новини ›</a></div></div>`;
 }
+/** Передане мені обладнання, яке ще не підтверджено, — показується на головній як новина. */
+function eqToConfirm() {
+  if (isVisitor() || !ME.personId) return [];
+  return all('Переміщення').filter(m => m.status === 'очікує' && m.receiverId === ME.personId).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+function eqMoveBanner(m) {
+  const e = get('Обладнання', m.equipId) || {}, giver = get('Персонал', m.authorId) || {};
+  const kit = arr(m.sendKit);
+  return `<div class="note newsnote eqnote"><div class="row between"><b>🧰 Вам передано обладнання</b><span class="small mute">${uaDate(m.date)}</span></div>
+    <p><b>${esc(e.name || 'Обладнання')}</b>${e.invNo ? ' · інв. ' + esc(e.invNo) : ''}${e.serial ? ' · зав. № ' + esc(e.serial) : ''}</p>
+    <p class="small">Передав: ${esc(shortName(giver.pib || '—'))}${m.actNo ? ' · акт № ' + esc(m.actNo) : ''}${m.condition ? ' · стан: ' + esc(m.condition) : ''}${kit.length ? ' · комплект: ' + kit.length + ' поз.' : ''}</p>
+    ${m.note ? `<p class="small pre">${esc(m.note)}</p>` : ''}
+    <p class="small mute">Перевірте обладнання й комплект, потім підтвердьте отримання.</p>
+    <div class="row gap wrap"><a class="btn small primary" href="#/eqact/${esc(m.id)}">✓ Ознайомився — перейти до підтвердження ›</a></div></div>`;
+}
 ACTS.newsack = async d => {
   if (!ME.personId) return toast('Ваш обліковий запис не повʼязано з працівником — зверніться до керівника');
   await save('Ознайомлення', { docId: newsAckDoc(d.id), personId: ME.personId, date: today() });
