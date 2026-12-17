@@ -447,3 +447,6 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .subtabs button { flex: none; display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .subtabs button.on { background: var(--pri); border-color: var(--pri); color: #fff; }
 .dlg-b .form-actions { bottom: -16px; background: linear-gradient(transparent, var(--card) 30%); padding-bottom: 12px; }
+.eqnote { background: var(--warn-bg); }
+.eqnote p { margin: 4px 0; }
+.eqnote a.btn { text-decoration: none; }
