@@ -39,6 +39,48 @@ function ypMat(d, n) {
   return nm ? { film: n * num(nm.film), dev: n * num(nm.dev), fix: n * num(nm.fix), ok: true } : { film: 0, dev: 0, fix: 0, ok: !n };
 }
 
+/** Людино-години на 1 стик для обʼєкта: RT (норма rtHours або загальна з налаштувань) + VT-W, якщо метод є в обʼєкті. */
+function ypMh(o) {
+  const nm = normFor(ypDiam(o)), fb = num(setting('rtNormHours', '0.5'));
+  const rt = nm && num(nm.rtHours) ? num(nm.rtHours) : fb;
+  const vt = methodsOf(o.methods).includes('VT-W') && nm ? num(nm.vtHours) : 0;
+  return rt + vt;
+}
+/** Потреба (план) по місяцях: {k: {j, film, dev, fix, mh}} і перелік діаметрів без норм. */
+function ypNeed(list, Y) {
+  const res = {}, noNorm = new Set();
+  ypMonths(Y).forEach(([k]) => { res[k] = { j: 0, film: 0, dev: 0, fix: 0, mh: 0 }; });
+  list.forEach(o => {
+    const J = ypJoints(o, Y), d = ypDiam(o), mh = ypMh(o);
+    ypMonths(Y).forEach(([k]) => { if (!J[k]) return; const m = ypMat(d, J[k]); if (!m.ok) noNorm.add(d || '—'); const x = res[k]; x.j += J[k]; x.film += m.film; x.dev += m.dev; x.fix += m.fix; x.mh += J[k] * mh; });
+  });
+  return { res, noNorm };
+}
+/** Виконання по місяцях зі щоденних звітів по обʼєктах плану: стики RT, матеріали, люд-год. */
+function ypFact(list, Y) {
+  const ids = new Set(list.map(o => o.id)), res = {};
+  ypMonths(Y).forEach(([k]) => { const q = agg(reportsIn(k + '-01', monthEnd(k), r => ids.has(r.objectId))); res[k] = { j: q.rt, film: q.film, dev: q.dev, fix: q.fix, mh: q.manH }; });
+  return res;
+}
+function ypNeedCard(list, Y) {
+  const M = ypMonths(Y), { res: need, noNorm } = ypNeed(list, Y), fact = ypFact(list, Y);
+  const MET = [['j', 'Стики RT, шт', fmtN], ['film', 'Плівка, дм²', fmtN3], ['dev', 'Проявник, л', fmtN3], ['fix', 'Фіксаж, л', fmtN3], ['mh', 'Людино-години', fmtN]];
+  const sumY = (o, k) => M.reduce((s, [m]) => s + o[m][k], 0);
+  const cur = ym(today());
+  const body = MET.map(([k, label, f]) => {
+    const rest = m => Math.max(0, need[m][k] - fact[m][k]);
+    const line = (name, g, cls = '') => `<tr class="${cls}"><th class="tsticky">${name}</th>${M.map(([m]) => `<td${m === cur ? ' class="tc-ps"' : ''}>${g(m) ? f(g(m)) : ''}</td>`).join('')}<td><b>${f(g(null))}</b></td></tr>`;
+    return `<tr class="grp"><th class="tsticky" colspan="${M.length + 2}">${label}</th></tr>` +
+      line('потреба', m => m ? need[m][k] : sumY(need, k)) +
+      line('виконано', m => m ? fact[m][k] : sumY(fact, k)) +
+      line('залишок', m => m ? rest(m) : Math.max(0, sumY(need, k) - sumY(fact, k)), 'rest');
+  }).join('');
+  return card('Потреба, виконання і залишок · ' + Y,
+    `<div class="tw tabgrid"><table class="tab yp ypneed"><thead><tr><th class="tsticky"></th>${M.map(([, mn]) => `<th>${mn.slice(0, 3)}</th>`).join('')}<th>Рік</th></tr></thead><tbody>${body}</tbody></table></div>` +
+    `<p class="small mute">Потреба — за планом: стики RT × норми для діаметра (плівка, проявник, фіксаж; людино-години — RT і VT-W на 1 стик). Виконано — зі щоденних звітів по обʼєктах плану (стики RT, витрачені матеріали, відпрацьовані людино-години бригад). Залишок = потреба − виконано (місяць — за планом цього місяця; рік — від річної потреби).</p>` +
+    (noNorm.size ? `<div class="note warn">Немає норм матеріалів для діаметрів: ${[...noNorm].map(esc).join(', ')} — додайте їх у «Норми матеріалів».</div>` : ''));
+}
+
 // ───────── екран «План року» ─────────
 ROUTES.yearplan = () => {
   if (isVisitor()) return denied();
@@ -68,13 +110,10 @@ ROUTES.yearplan = () => {
   const all12 = f => M.reduce((s, [k]) => s + f(k), 0);
   const foot = (cat !== 'Перехід' ? sumRow('ЛЧ, м', k => fmtN(k ? tot[k]['ЛЧ'] : all12(x => tot[x]['ЛЧ'])) || '') : '') +
     (cat !== 'ЛЧ' ? sumRow('Переходи, об.', k => fmtN(k ? tot[k]['Перехід'] : all12(x => tot[x]['Перехід'])) || '') : '') +
-    sumRow('Стиків RT', k => fmtN(k ? totJ[k] : all12(x => totJ[x]))) +
-    sumRow('Плівка, дм²', k => fmtN3(k ? mat[k].film : all12(x => mat[x].film))) +
-    sumRow('Проявник, л', k => fmtN3(k ? mat[k].dev : all12(x => mat[x].dev))) +
-    sumRow('Фіксаж, л', k => fmtN3(k ? mat[k].fix : all12(x => mat[x].fix)));
+    sumRow('Стиків RT', k => fmtN(k ? totJ[k] : all12(x => totJ[x])));
   h += `<div class="tw tabgrid"><table class="tab yp"><thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
   h += `<p class="small mute">Стики RT — з колонки «Кількість стиків» графіка ОРУ (розподілено по місяцях пропорційно метрам); якщо її немає — для ЛЧ 1 стик на кожні ${YP_STEP} м ремонту (крок можна змінити в плані обʼєкта, напр. 10 або 5 м при заміні труб), рахується наростаючим підсумком — за рік ⌈план / крок⌉. Для переходів — кількість стиків, вказана в плані обʼєкта. Матеріали — за <a href="#/norms">нормами витрат</a> для діаметра (плівка, проявник, фіксаж на 1 стик).</p>`;
-  if (noNorm.size) h += `<div class="note warn">Немає норм матеріалів для діаметрів: ${[...noNorm].map(esc).join(', ')} — додайте їх у «Норми матеріалів».</div>`;
+  h = h.replace('<div class="tw tabgrid"><table class="tab yp">', ypNeedCard(list, Y) + '<div class="tw tabgrid"><table class="tab yp">');
   return page('План ' + Y, h, '#/plan');
 };
 
@@ -287,20 +326,23 @@ ACTS.ypxlsx = async () => {
     addTot('ЛЧ, м', r => { for (let i = 8; i <= 20; i++) r.getCell(i).value = { formula: `SUMIF($A$${first}:$A$${last},"ЛЧ",${L(i)}${first}:${L(i)}${last})` }; });
     addTot('Переходи, обʼєктів', r => { for (let i = 8; i <= 20; i++) r.getCell(i).value = { formula: `SUMIF($A$${first}:$A$${last},"Перехід",${L(i)}${first}:${L(i)}${last})` }; });
     addTot('Разом матеріали', r => { for (let i = 21; i <= 25; i++) r.getCell(i).value = { formula: `SUM(${L(i)}${first}:${L(i)}${last})` }; });
-    // помісячна потреба в матеріалах
+    // потреба, виконання і залишок по місяцях
     ws.addRow([]);
-    const t2 = ws.addRow(['Потреба в матеріалах RT по місяцях']); t2.font = { name: FONT, size: 12, bold: true };
-    const h2 = ws.addRow(['Матеріал', '', '', '', '', '', 'Од.', ...M.map(([, mn]) => mn), 'Разом']);
+    const t2 = ws.addRow(['Потреба в матеріалах і людино-годинах, виконання та залишок по місяцях']); t2.font = { name: FONT, size: 12, bold: true };
+    const h2 = ws.addRow(['Показник', '', '', '', '', '', 'Од.', ...M.map(([, mn]) => mn), 'Рік']);
     h2.eachCell(c => { c.font = { name: FONT, size: 10, bold: true }; c.border = box; c.alignment = { horizontal: 'center', wrapText: true }; });
     ws.mergeCells(h2.number, 1, h2.number, 6);
-    const agg = { j: {}, film: {}, dev: {}, fix: {} };
-    M.forEach(([k]) => { agg.j[k] = 0; agg.film[k] = 0; agg.dev[k] = 0; agg.fix[k] = 0; });
-    list.forEach(o => { const J = ypJoints(o, Y), d = ypDiam(o); M.forEach(([k]) => { const m = ypMat(d, J[k]); agg.j[k] += J[k]; agg.film[k] += m.film; agg.dev[k] += m.dev; agg.fix[k] += m.fix; }); });
-    [['Стики RT', 'шт', 'j'], ['Плівка рентгенівська', 'дм²', 'film'], ['Проявник', 'л', 'dev'], ['Фіксаж', 'л', 'fix']].forEach(([nm, u, k]) => {
-      const r = ws.addRow([nm, '', '', '', '', '', u, ...M.map(([m]) => +agg[k][m].toFixed(3) || null)]);
+    const { res: need } = ypNeed(list, Y), fact = ypFact(list, Y);
+    [['Стики RT', 'шт', 'j'], ['Плівка рентгенівська', 'дм²', 'film'], ['Проявник', 'л', 'dev'], ['Фіксаж', 'л', 'fix'], ['Людино-години', 'люд-год', 'mh']].forEach(([nm, u, k]) => {
+      const rows3 = [];
+      [['потреба', need], ['виконано', fact]].forEach(([lab, src]) => {
+        const r = ws.addRow([nm + ' — ' + lab, '', '', '', '', '', u, ...M.map(([m]) => +src[m][k].toFixed(3) || 0)]);
+        ws.mergeCells(r.number, 1, r.number, 6); r.getCell(20).value = { formula: `SUM(H${r.number}:S${r.number})` }; rows3.push(r.number);
+      });
+      const r = ws.addRow([nm + ' — залишок', '', '', '', '', '', u]);
       ws.mergeCells(r.number, 1, r.number, 6);
-      r.getCell(20).value = { formula: `SUM(H${r.number}:S${r.number})` };
-      r.eachCell({ includeEmpty: true }, (c, i) => { if (i <= 20) { c.font = { name: FONT, size: 10 }; c.border = box; c.alignment = { horizontal: i === 1 ? 'left' : 'center' }; } });
+      for (let i = 8; i <= 20; i++) { const L2 = ws.getColumn(i).letter; r.getCell(i).value = { formula: `MAX(0,${L2}${rows3[0]}-${L2}${rows3[1]})` }; }
+      [...rows3, r.number].forEach(n => ws.getRow(n).eachCell({ includeEmpty: true }, (c, i) => { if (i <= 20) { c.font = { name: FONT, size: 10, bold: n === r.number }; c.border = box; c.alignment = { horizontal: i === 1 ? 'left' : 'center' }; } }));
     });
     [12, 26, 60, 7, 14, 16, 5].forEach((w, i) => ws.getColumn(i + 1).width = w);
     for (let i = 8; i <= 19; i++) ws.getColumn(i).width = 9;

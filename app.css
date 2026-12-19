@@ -483,3 +483,5 @@ a.carlink:hover { text-decoration-style: solid; }
 table.yp tfoot th, table.yp tfoot td { background: color-mix(in srgb, var(--line) 45%, var(--card)); }
 table.yp td { min-width: 46px; }
 @media (min-width: 900px) { body.widepage main { max-width: 1480px; } }
+table.ypneed tr.grp th { background: color-mix(in srgb, var(--pri) 10%, var(--card)); text-align: left; }
+table.ypneed tr.rest td, table.ypneed tr.rest th { font-weight: 700; }
