@@ -10,9 +10,29 @@ const ypCat = o => o.planCat || (/^Перехід|^ТД(АД|ЗД|ЗАЛ)/.test(
 const ypDiam = o => num(String(o.diameter || '').split(/[,;\s]+/)[0]);
 /** Обʼєкти з планом на рік (або позначені категорією плану). */
 const ypObjects = Y => all('Обʼєкти').filter(o => !truthy(o.deleted) && (num(o['plan' + Y]) || Object.keys(obj(o.monthly)).some(k => k.startsWith(Y + '-') && num(obj(o.monthly)[k])) || (o.planCat && o.planYear === Y)));
+/** Помісячний план на рік: заданий у картці / з графіка; якщо є лише річний план (план 2026, м) — розподіл
+    за днями завдань бригад на обʼєкті в цьому році, інакше рівномірно від місяця «Початок <рік>» до грудня. */
+function ypMon(o, Y) {
+  const src = obj(o.monthly), mon = {};
+  Object.keys(src).filter(k => k.startsWith(Y + '-') && num(src[k])).forEach(k => { mon[k] = num(src[k]); });
+  if (Object.keys(mon).length) return mon;
+  const tot = ypCat(o) === 'Перехід' ? (num(o['plan' + Y]) || 1) : num(o['plan' + Y]);
+  if (!tot) return mon;
+  const ks = ypMonths(Y).map(([k]) => k), w = {};
+  all('Завдання').filter(t => t.objectId === o.id && !truthy(t.deleted) && t.dateFrom).forEach(t => {
+    let d = String(t.dateFrom).slice(0, 10); const to = String(t.dateTo || t.dateFrom).slice(0, 10);
+    for (let i = 0; d <= to && i < 400; i++, d = addDays(d, 1)) if (d.startsWith(Y + '-')) w[ym(d)] = (w[ym(d)] || 0) + 1;
+  });
+  if (!Object.keys(w).length) { const st = String(o['start' + Y] || '').slice(0, 7); ks.filter(k => !st.startsWith(Y) || k >= st).forEach(k => { w[k] = 1; }); }
+  const W = Object.values(w).reduce((a, b) => a + b, 0);
+  let acc = 0, prev = 0;
+  ks.forEach(k => { if (!w[k]) return; acc += w[k]; const v = Math.round(tot * acc / W) - prev; prev += v; if (v) mon[k] = v; });
+  mon._est = 1;
+  return mon;
+}
 /** Стики RT по місяцях: для ЛЧ — ⌈накопичено м / крок⌉ (сума = ⌈план / крок⌉), для переходів — задана кількість у місяці робіт. */
 function ypJoints(o, Y) {
-  const mon = obj(o.monthly), res = {};
+  const mon = ypMon(o, Y), res = {};
   if (ypCat(o) === 'Перехід') {
     const per = num(o.rtJointsPlan);
     ypMonths(Y).forEach(([k]) => { res[k] = num(mon[k]) ? per * num(mon[k]) : 0; });
@@ -57,13 +77,22 @@ function ypNeed(list, Y) {
   return { res, noNorm };
 }
 /** Виконання по місяцях зі щоденних звітів по обʼєктах плану: стики RT, матеріали, люд-год. */
-function ypFact(list, Y) {
-  const ids = new Set(list.map(o => o.id)), res = {};
-  ypMonths(Y).forEach(([k]) => { const q = agg(reportsIn(k + '-01', monthEnd(k), r => ids.has(r.objectId))); res[k] = { j: q.rt, film: q.film, dev: q.dev, fix: q.fix, mh: q.manH }; });
+function ypFact(list, Y, f) {
+  const ids = new Set(list.map(o => o.id)), res = {}, out = {};
+  const pick = f || (r => ids.has(r.objectId));
+  ypMonths(Y).forEach(([k]) => {
+    const reps = reportsIn(k + '-01', monthEnd(k), pick), q = agg(reps), q2 = agg(reps.filter(r => !ids.has(r.objectId)));
+    res[k] = { j: q.rt, film: q.film, dev: q.dev, fix: q.fix, mh: q.manH }; out[k] = { j: q2.rt, mh: q2.manH };
+  });
+  res._out = out;
   return res;
 }
-function ypNeedCard(list, Y) {
-  const M = ypMonths(Y), { res: need, noNorm } = ypNeed(list, Y), fact = ypFact(list, Y);
+/** Фільтр звітів року під вибрані категорію і ЛВУМГ (усі обʼєкти, зокрема поза планом). */
+function ypRepFilter(cat, lv) {
+  return r => { const o = get('Обʼєкти', r.objectId); if (!o) return cat === 'all' && !lv; return (cat === 'all' || ypCat(o) === cat) && (!lv || o.lvumg === lv); };
+}
+function ypNeedCard(list, Y, f) {
+  const M = ypMonths(Y), { res: need, noNorm } = ypNeed(list, Y), fact = ypFact(list, Y, f);
   const MET = [['j', 'Стики RT, шт', fmtN], ['film', 'Плівка, дм²', fmtN3], ['dev', 'Проявник, л', fmtN3], ['fix', 'Фіксаж, л', fmtN3], ['mh', 'Людино-години', fmtN]];
   const sumY = (o, k) => M.reduce((s, [m]) => s + o[m][k], 0);
   const cur = ym(today());
@@ -75,9 +104,11 @@ function ypNeedCard(list, Y) {
       line('виконано', m => m ? fact[m][k] : sumY(fact, k)) +
       line('залишок', m => m ? rest(m) : Math.max(0, sumY(need, k) - sumY(fact, k)), 'rest');
   }).join('');
+  const outJ = M.reduce((s, [m]) => s + fact._out[m].j, 0), outH = M.reduce((s, [m]) => s + fact._out[m].mh, 0);
+  const est = list.filter(o => ypMon(o, Y)._est).length;
   return card('Потреба, виконання і залишок · ' + Y,
     `<div class="tw tabgrid"><table class="tab yp ypneed"><thead><tr><th class="tsticky"></th>${M.map(([, mn]) => `<th>${mn.slice(0, 3)}</th>`).join('')}<th>Рік</th></tr></thead><tbody>${body}</tbody></table></div>` +
-    `<p class="small mute">Потреба — за планом: стики RT × норми для діаметра (плівка, проявник, фіксаж; людино-години — RT і VT-W на 1 стик). Виконано — зі щоденних звітів по обʼєктах плану (стики RT, витрачені матеріали, відпрацьовані людино-години бригад). Залишок = потреба − виконано (місяць — за планом цього місяця; рік — від річної потреби).</p>` +
+    `<p class="small mute">Потреба — за планом: стики RT × норми для діаметра (плівка, проявник, фіксаж; людино-години — RT і VT-W на 1 стик). Виконано — зі щоденних звітів за рік (стики RT, витрачені матеріали, відпрацьовані людино-години бригад) — по всіх обʼєктах вибраної категорії і ЛВУМГ${outJ || outH ? `, з них поза річним планом: ${fmtN(outJ)} стиків RT, ${fmtN(outH)} люд-год` : ''}.${est ? ` Для ${est} обʼєктів помісячного плану немає — річний план розподілено за днями завдань бригад (або рівномірно від дати початку), позначено «≈».` : ''} Залишок = потреба − виконано (місяць — за планом цього місяця; рік — від річної потреби).</p>` +
     (noNorm.size ? `<div class="note warn">Немає норм матеріалів для діаметрів: ${[...noNorm].map(esc).join(', ')} — додайте їх у «Норми матеріалів».</div>` : ''));
 }
 
@@ -93,19 +124,20 @@ ROUTES.yearplan = () => {
   const M = ypMonths(Y);
   let h = `<div class="row between wrap gap">${seg('ypy', ['2026', '2027', '2028'].map(y => [y, y]), Y)}${seg('ypc', [['all', 'Усі'], ...YP_CATS.map(([k]) => [k, k === 'ЛЧ' ? 'ЛЧ' : 'Переходи'])], cat)}
     <select data-set="ypl" class="small"><option value="">Усі ЛВУМГ</option>${lvs.map(x => `<option${x === lv ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>`;
-  if (lead) h += `<div class="row gap wrap"><a class="btn ghost small" href="#/ypimport">⬆ Імпорт з графіка ОРУ (Excel)</a><button type="button" class="btn ghost small" data-act="ypxlsx"${list.length ? '' : ' disabled'}>⬇ План і матеріали в Excel</button></div>`;
+  if (lead) h += `<div class="row gap wrap"><a class="btn ghost small" href="#/ypimport">⬆ Імпорт з графіка ОРУ (Excel)</a>${MODE === 'live' ? '<button type="button" class="btn ghost small" data-act="sync">⟳ Оновити дані</button>' : ''}<button type="button" class="btn ghost small" data-act="ypxlsx"${list.length ? '' : ' disabled'}>⬇ План і матеріали в Excel</button></div>`;
+  if (!list.length && reportsIn(Y + '-01-01', Y + '-12-31', ypRepFilter(cat, lv)).length) return page('План ' + Y, h + ypNeedCard([], Y, ypRepFilter(cat, lv)), '#/plan');
   if (!list.length) return page('План ' + Y, h + empty(lead ? 'Плану на цей рік ще немає. Імпортуйте графік робіт ОРУ або вкажіть помісячний план у картці обʼєкта.' : 'Плану на цей рік ще немає'), '#/plan');
   // підсумки по місяцях
   const tot = {}, totJ = {}, mat = {}, noNorm = new Set();
   M.forEach(([k]) => { tot[k] = { 'ЛЧ': 0, 'Перехід': 0 }; totJ[k] = 0; mat[k] = { film: 0, dev: 0, fix: 0 }; });
   const rows = list.map(o => {
-    const mon = obj(o.monthly), J = ypJoints(o, Y), c = ypCat(o), d = ypDiam(o);
+    const mon = ypMon(o, Y), J = ypJoints(o, Y), c = ypCat(o), d = ypDiam(o);
     let sum = 0, js = 0;
     M.forEach(([k]) => { const v = num(mon[k]); sum += v; tot[k][c] += v; totJ[k] += J[k]; js += J[k]; const m = ypMat(d, J[k]); if (!m.ok) noNorm.add(d || '—'); mat[k].film += m.film; mat[k].dev += m.dev; mat[k].fix += m.fix; });
     return { o, mon, J, sum, js, c };
   });
   const head = `<tr><th class="tsticky">Обʼєкт</th><th>Ø</th><th>ЛВУМГ</th>${M.map(([, mn]) => `<th>${mn.slice(0, 3)}</th>`).join('')}<th>Разом</th><th>Стиків RT</th></tr>`;
-  const body = rows.map(({ o, mon, J, sum, js, c }) => `<tr><th class="tsticky"><a href="#/object/${esc(o.id)}">${esc(o.short || o.name)}</a>${lead ? ` <a class="small" href="#/ypobj/${esc(o.id)}" title="Змінити план">✏️</a>` : ''}</th><td>${esc(String(o.diameter || ''))}</td><td class="small">${esc(o.lvumg || '')}</td>${M.map(([k]) => `<td${num(mon[k]) ? ' class="tc-ps"' : ''}>${num(mon[k]) ? fmtN(num(mon[k])) + (J[k] ? `<br><small class="mute">${J[k]} ст.</small>` : '') : ''}</td>`).join('')}<td><b>${fmtN(sum)}</b> ${c === 'Перехід' ? 'об.' : 'м'}</td><td>${js || '—'}</td></tr>`).join('');
+  const body = rows.map(({ o, mon, J, sum, js, c }) => `<tr><th class="tsticky"><a href="#/object/${esc(o.id)}">${esc(o.short || o.name)}</a>${mon._est ? ' <span class="small mute" title="Помісячного плану немає — розподілено з річного плану">≈</span>' : ''}${lead ? ` <a class="small" href="#/ypobj/${esc(o.id)}" title="Змінити план">✏️</a>` : ''}</th><td>${esc(String(o.diameter || ''))}</td><td class="small">${esc(o.lvumg || '')}</td>${M.map(([k]) => `<td${num(mon[k]) ? ' class="tc-ps"' : ''}>${num(mon[k]) ? fmtN(num(mon[k])) + (J[k] ? `<br><small class="mute">${J[k]} ст.</small>` : '') : ''}</td>`).join('')}<td><b>${fmtN(sum)}</b> ${c === 'Перехід' ? 'об.' : 'м'}</td><td>${js || '—'}</td></tr>`).join('');
   const sumRow = (label, f) => `<tr class="tot"><th class="tsticky">${label}</th><td></td><td></td>${M.map(([k]) => `<td><b>${f(k)}</b></td>`).join('')}<td><b>${f(null)}</b></td><td></td></tr>`;
   const all12 = f => M.reduce((s, [k]) => s + f(k), 0);
   const foot = (cat !== 'Перехід' ? sumRow('ЛЧ, м', k => fmtN(k ? tot[k]['ЛЧ'] : all12(x => tot[x]['ЛЧ'])) || '') : '') +
@@ -113,7 +145,7 @@ ROUTES.yearplan = () => {
     sumRow('Стиків RT', k => fmtN(k ? totJ[k] : all12(x => totJ[x])));
   h += `<div class="tw tabgrid"><table class="tab yp"><thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
   h += `<p class="small mute">Стики RT — з колонки «Кількість стиків» графіка ОРУ (розподілено по місяцях пропорційно метрам); якщо її немає — для ЛЧ 1 стик на кожні ${YP_STEP} м ремонту (крок можна змінити в плані обʼєкта, напр. 10 або 5 м при заміні труб), рахується наростаючим підсумком — за рік ⌈план / крок⌉. Для переходів — кількість стиків, вказана в плані обʼєкта. Матеріали — за <a href="#/norms">нормами витрат</a> для діаметра (плівка, проявник, фіксаж на 1 стик).</p>`;
-  h = h.replace('<div class="tw tabgrid"><table class="tab yp">', ypNeedCard(list, Y) + '<div class="tw tabgrid"><table class="tab yp">');
+  h = h.replace('<div class="tw tabgrid"><table class="tab yp">', ypNeedCard(list, Y, ypRepFilter(cat, lv)) + '<div class="tw tabgrid"><table class="tab yp">');
   return page('План ' + Y, h, '#/plan');
 };
 
@@ -314,7 +346,7 @@ ACTS.ypxlsx = async () => {
     hrw.eachCell(c => { c.font = { name: FONT, size: 10, bold: true }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = box; });
     const first = 4;
     list.forEach(o => {
-      const mon = obj(o.monthly), J = ypJoints(o, Y), js = Object.values(J).reduce((a, b) => a + b, 0), m = ypMat(ypDiam(o), js), c = ypCat(o);
+      const mon = ypMon(o, Y), J = ypJoints(o, Y), js = Object.values(J).reduce((a, b) => a + b, 0), m = ypMat(ypDiam(o), js), c = ypCat(o);
       const r = ws.addRow([c === 'ЛЧ' ? 'ЛЧ' : 'Перехід', o.short || '', o.name || '', ypDiam(o) || '', o.lvumg || '', o.icp || '', c === 'ЛЧ' ? 'м' : 'об.', ...M.map(([k]) => num(mon[k]) || null), null, js || null, m.ok ? +m.film.toFixed(3) : null, m.ok ? +m.dev.toFixed(3) : null, m.ok ? +m.fix.toFixed(3) : null]);
       const rn = r.number;
       r.getCell(8 + 12).value = { formula: `SUM(H${rn}:S${rn})` };
@@ -332,7 +364,7 @@ ACTS.ypxlsx = async () => {
     const h2 = ws.addRow(['Показник', '', '', '', '', '', 'Од.', ...M.map(([, mn]) => mn), 'Рік']);
     h2.eachCell(c => { c.font = { name: FONT, size: 10, bold: true }; c.border = box; c.alignment = { horizontal: 'center', wrapText: true }; });
     ws.mergeCells(h2.number, 1, h2.number, 6);
-    const { res: need } = ypNeed(list, Y), fact = ypFact(list, Y);
+    const { res: need } = ypNeed(list, Y), fact = ypFact(list, Y, ypRepFilter('all', ''));
     [['Стики RT', 'шт', 'j'], ['Плівка рентгенівська', 'дм²', 'film'], ['Проявник', 'л', 'dev'], ['Фіксаж', 'л', 'fix'], ['Людино-години', 'люд-год', 'mh']].forEach(([nm, u, k]) => {
       const rows3 = [];
       [['потреба', need], ['виконано', fact]].forEach(([lab, src]) => {
