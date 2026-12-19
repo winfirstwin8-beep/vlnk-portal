@@ -17,7 +17,7 @@
     "APP_NAME": "Портал ВЛНК+",
     "APP_SHORT": "ВЛНК+",
     // OAuth Client ID з Google Cloud Console (вхід працівників через Gmail)
-    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_CLIENT_ID": "994972883331-35fh4oottnaci99ldljfl1uv8sisiuv0.apps.googleusercontent.com",
     // Microsoft 365 (вхід відповідальних від замовника @tsoua.com)
     "MS_TENANT": "60c90dc4-2c12-4a20-ace8-b478f9616448",
     "MS_CLIENT_ID": "79058944-feaa-4f19-8362-9d6b998cf1e6",
