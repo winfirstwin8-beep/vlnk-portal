@@ -4,7 +4,7 @@
   "account_id": "5a93abfb6974a67d5e936e9302bb7a8b",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": ".", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api", "/api/*"] },
+  "assets": { "directory": ".", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api", "/api/*", "/manifest.webmanifest"] },
   "d1_databases": [
     // database_id — з панелі Cloudflare: Storage & Databases → D1 → vlnk
     { "binding": "DB", "database_name": "vlnk", "database_id": "1c46c81b-02a0-46f2-92d7-9adcae079f2d" }
@@ -13,6 +13,9 @@
     { "binding": "FILES", "bucket_name": "vlnk-files" }
   ],
   "vars": {
+    // назва порталу на цьому ресурсі
+    "APP_NAME": "Портал ВЛНК+",
+    "APP_SHORT": "ВЛНК+",
     // OAuth Client ID з Google Cloud Console (вхід працівників через Gmail)
     "GOOGLE_CLIENT_ID": "",
     // Microsoft 365 (вхід відповідальних від замовника @tsoua.com)

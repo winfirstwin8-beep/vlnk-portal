@@ -42,6 +42,11 @@ async function ensure(env) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === '/manifest.webmanifest' && env.ASSETS) {
+      // назва застосунку на новому ресурсі: «Портал ВЛНК+»
+      const r = await env.ASSETS.fetch(req);
+      try { const m = await r.json(); m.name = env.APP_NAME || 'Портал ВЛНК+'; m.short_name = env.APP_SHORT || 'ВЛНК+'; return new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8' } }); } catch (e) { return env.ASSETS.fetch(req); }
+    }
     if (!url.pathname.startsWith('/api')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
     try {
       await ensure(env);

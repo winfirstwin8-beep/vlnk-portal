@@ -6,7 +6,7 @@ const FORMS = {};
 const ACTS = {};
 const ONCHANGE = {};
 const UI = { draft: {}, limit: 40, dirty: false };
-let HEAD = { title: 'Портал ВЛНК', back: '' };
+let HEAD = { title: APP_NAME, back: '' };
 let curRoute = '';
 let installPrompt = null;
 
@@ -111,7 +111,7 @@ function render() {
   if (changed) { UI.limit = 40; UI.dirty = false; closeDlg(); }
   if (changed && curRoute) UI.prevRoute = '#/' + curRoute.replace(/^#?\/?/, '');
   curRoute = r.raw;
-  HEAD = { title: 'Портал ВЛНК', back: '' };
+  HEAD = { title: APP_NAME, back: '' };
   let html;
   try { html = fn(...r.args); } catch (e) { console.error(e); html = `<div class="card"><p class="bad">Помилка відображення: ${esc(e.message)}</p></div>`; }
   const hub = ROUTES[r.name] ? hubFor(r) : null;
@@ -412,7 +412,7 @@ function showLogin(reauth) {
   if (isM365()) {
     L.innerHTML = `<div class="login">
       <img class="login-logo" src="icons/logo.png" alt="NDT ВЛНК">
-      <h1>Портал ВЛНК</h1>
+      <h1>${esc(APP_NAME)}</h1>
       <p class="mute">Контроль завдань лабораторії неруйнівного контролю</p>
       ${reauth ? '<p class="warn">Сесія завершилась. Увійдіть знову — незбережені дані залишаться в черзі.</p>' : ''}
       <button class="btn primary wide" id="mslogin">Увійти через Microsoft 365</button>
@@ -430,7 +430,7 @@ function showLogin(reauth) {
   const st = LOGIN_ST;
   L.innerHTML = `<div class="login">
     <img class="login-logo" src="icons/logo.png" alt="NDT ВЛНК">
-    <h1>Портал ВЛНК</h1>
+    <h1>${esc(APP_NAME)}</h1>
     <p class="mute">Контроль завдань лабораторії неруйнівного контролю</p>
     ${reauth ? '<p class="warn">Сесія завершилась. Увійдіть знову — незбережені дані залишаться в черзі.</p>' : ''}
     <form id="lf" class="form" novalidate>
@@ -615,7 +615,7 @@ ROUTES.home = () => {
   const news = all('Новини').slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 2);
   if (!isVisitor()) h += card('Новини', news.length ? news.map(n => `<a class="item" href="#/news"><div class="row between"><b>${esc(n.title)}</b>${newsAck(n.id) ? badge('✓', 'ok') : ''}</div><span class="mute small">${uaDate(n.date)}</span></a>`).join('') : empty('Новин немає'), `<a class="small" href="#/news">Усі новини ›</a>`);
 
-  return page('Портал ВЛНК', h);
+  return page(APP_NAME, h);
 };
 
 function taskLine(t) {
@@ -819,7 +819,7 @@ ACTS.notiftest = async () => {
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     const o = { body: 'Так виглядатимуть сповіщення про зміни завдань і новини.', icon: 'icons/icon-192.png', badge: 'icons/maskable-192.png', tag: 'vlnk-test', data: { href: '#/notifs' } };
-    reg ? await reg.showNotification('🔔 Портал ВЛНК', o) : new Notification('🔔 Портал ВЛНК', o);
+    reg ? await reg.showNotification('🔔 ' + APP_NAME, o) : new Notification('🔔 ' + APP_NAME, o);
   } catch (e) { toast('Не вдалося показати сповіщення: ' + e.message); }
 };
 /** Приклади для демо-режиму, щоб було видно, як виглядає стрічка. */
@@ -858,7 +858,7 @@ ROUTES.settings = () => {
     const keys = [['labName', 'Назва підрозділу'], ['orgName', 'Назва підприємства'], ['headPosition', 'Посада керівника'], ['headName', 'ПІБ керівника (для підписів)'], ['rtNormHours', 'Запасна норма люд-год RT на 1 стик (якщо для діаметра немає норми)'], ['vacDaysDefault', 'Норма щорічної відпустки, календ. днів'], ['baseName', 'Населений пункт бази (для СЗ, напр. «с. Юрівка»)'], ['docsEmail', 'Email для СЗ і відомостей на вахту'], ['lodgingPrice', 'Вартість проживання за замовчуванням, грн/добу']];
     h += card('Параметри лабораторії', form('settings', '', keys.map(([k, l]) => fInp(l, k, setting(k), ['rtNormHours', 'vacDaysDefault', 'lodgingPrice'].includes(k) ? { type: 'number', step: 'any', mode: 'decimal' } : {})).join('')));
   }
-  h += card('', `<button class="btn danger wide" data-act="logout">${MODE === 'demo' ? 'Вийти з демо' : 'Вийти'}</button><p class="mute small center">Портал ВЛНК · версія ${VER}</p>`);
+  h += card('', `<button class="btn danger wide" data-act="logout">${MODE === 'demo' ? 'Вийти з демо' : 'Вийти'}</button><p class="mute small center">${esc(APP_NAME)} · версія ${VER}</p>`);
   return page('Налаштування', h, '#/menu');
 };
 FORMS.settings = async d => {

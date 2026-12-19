@@ -68,7 +68,7 @@ function cfShowLogin(reauth) {
   const L = $('#login');
   L.innerHTML = `<div class="login">
     <img class="login-logo" src="icons/logo.png" alt="NDT ВЛНК">
-    <h1>Портал ВЛНК</h1>
+    <h1>${esc(APP_NAME)}</h1>
     <p class="mute">Контроль завдань лабораторії неруйнівного контролю</p>
     ${reauth ? '<p class="warn">Сесія завершилась. Увійдіть знову — незбережені дані залишаться в черзі.</p>' : ''}
     <button class="btn primary wide" id="glogin">Увійти через Google</button>

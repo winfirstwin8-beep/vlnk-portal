@@ -1,12 +1,16 @@
 /* Портал ВЛНК — ядро: утиліти, локальна база (IndexedDB), синхронізація, розрахунки */
+/** Назва порталу (на новому ресурсі Cloudflare — «Портал ВЛНК+»). */
+const APP_NAME = (window.VLNK_CONFIG && window.VLNK_CONFIG.appName) || 'Портал ВЛНК';
+if (document.title !== APP_NAME) document.title = APP_NAME;
 'use strict';
 
-const VER = '1.9.31';
+const VER = '1.9.32';
 /** Мінімальна версія серверного коду (Code.gs), з якою працює цей застосунок. */
 const NEED_API = '1.9.0';
 const CORP_RE = /@([a-z0-9-]+\.)*tsoua\.com$/i; // корпоративні адреси
 /** Що нового — показується один раз після оновлення (коротко, для працівників). */
 const CHANGES = {
+  '1.9.32': ['На новому ресурсі (Cloudflare) портал називається «Портал ВЛНК+»'],
   '1.9.31': ['Підготовка до власного сервера Cloudflare: вхід працівників через Google, відповідальних від замовника — через Microsoft', 'Налаштування → «Архів протоколів»: усі протоколи за період одним ZIP з таблицею-описом'],
   '1.9.30': ['Передача обладнання: отримувач бачить на головній повідомлення «🧰 Вам передано обладнання» (що, від кого, стан, комплект) з кнопкою переходу до підтвердження отримання; повідомлення зникає після підтвердження'],
   '1.9.29': ['Форми створення й редагування (завдання, обʼєкт, працівник, сертифікат, відпустка, інструктаж, ознайомлення, документ, прилад, передача обладнання, авто, генератор, норми, ЗІЗ, ІДК, комплектація) відкриваються вікном поверх екрана — без переходу на окрему сторінку'],
@@ -573,7 +577,7 @@ async function notifFlush() {
       const reg = await navigator.serviceWorker.getRegistration();
       const show = (title, o) => reg ? reg.showNotification(title, o) : new Notification(title, o);
       const opt = { icon: 'icons/icon-192.png', badge: 'icons/maskable-192.png', lang: 'uk' };
-      if (fresh.length > 3) await show('Портал ВЛНК: ' + fresh.length + ' нових сповіщень', { ...opt, body: fresh.slice(0, 4).map(x => x.title).join('\n'), tag: 'vlnk-many', data: { href: '#/notifs' } });
+      if (fresh.length > 3) await show(APP_NAME + ': ' + fresh.length + ' нових сповіщень', { ...opt, body: fresh.slice(0, 4).map(x => x.title).join('\n'), tag: 'vlnk-many', data: { href: '#/notifs' } });
       else for (const x of fresh) await show(x.title, { ...opt, body: x.body, tag: 'vlnk-' + x.id, data: { href: x.href } });
     } catch (e) { console.warn('notif show', e); }
   } else if (document.visibilityState === 'visible') toast('🔔 ' + (fresh.length > 1 ? 'Нових сповіщень: ' + fresh.length : fresh[0].title));

@@ -7,6 +7,8 @@ window.VLNK_CONFIG = {
   // Сервер даних: 'gas' — Google Apps Script (як зараз), 'm365' — Microsoft 365 / SharePoint. Пристрій можна перемкнути в Налаштування → Microsoft 365.
   // На GitHub Pages — Google (Apps Script); на власному сервері Cloudflare — 'cf' (вхід через Google / Microsoft, дані в D1, файли в R2).
   backend: /github\.io$/.test(location.hostname) ? 'gas' : 'cf',
+  // назва порталу: на новому ресурсі (Cloudflare) — «Портал ВЛНК+»
+  appName: /github\.io$/.test(location.hostname) ? 'Портал ВЛНК' : 'Портал ВЛНК+',
   // старий Google-портал (для перенесення даних на Cloudflare)
   gasApi: 'https://script.google.com/macros/s/AKfycbxpxED3ug2dEPem9MX7MFOXPEuzdrPHo6zrbPWBVxp3n8zi0cjTatIWrveInoc9TctX/exec',
   m365: {
