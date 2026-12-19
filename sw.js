@@ -1,5 +1,5 @@
 /* Service worker: застосунок відкривається і працює без інтернету */
-const CACHE = 'vlnk-v1.9.34';
+const CACHE = 'vlnk-v1.9.35';
 const SHELL = [
   './', 'index.html', 'app.css', 'config.js', 'manifest.webmanifest',
   'js/core.js', 'js/ui.js', 'js/cf.js', 'js/m365.js', 'js/views-work.js', 'js/views-data.js', 'js/views-vac.js', 'js/views-ppe.js', 'js/views-brief.js', 'js/docs.js', 'js/views-tabel.js', 'js/demo.js', 'templates/tabel.xlsx',

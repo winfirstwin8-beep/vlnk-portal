@@ -244,6 +244,8 @@ ACTS.tabxlsx = async d => {
     for (let i = people.length; i < TAB_TPL.pairs; i++) { ws.getRow(TAB_TPL.first + 2 * i).hidden = true; ws.getRow(TAB_TPL.first + 2 * i + 1).hidden = true; }
     // ExcelJS псує область друку з шаблону ($A1 замість $A$1) — прибираємо її, а службові рядки й стовпці за межами друку ховаємо
     if (ws.pageSetup) delete ws.pageSetup.printArea;
+    // ExcelJS пише pageSetUpPr перед outlinePr — Excel вважає такий файл пошкодженим; outlinePr не потрібен
+    if (ws.properties) delete ws.properties.outlineProperties;
     for (let r = 110; r <= ws.rowCount; r++) ws.getRow(r).hidden = true;
     for (let c = 66; c <= 72; c++) ws.getColumn(c).hidden = true;
     ws.pageSetup = { ...(ws.pageSetup || {}), orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true };
