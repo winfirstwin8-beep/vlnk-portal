@@ -132,7 +132,7 @@ ROUTES.tabel = () => {
   }).join('');
   h += `<div class="tw tabgrid"><table class="tab"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
   h += `<p class="small mute tlegend"><span class="tc tc-ps"><b>ПС</b></span> пересувний (зі звіту) · <span class="tc tc-ps tc-plan"><b>ПС</b></span> за планом, звіту ще немає · <span class="tc"><b>·</b></span> явка в офісі · <span class="tc tc-off"><b>ВВ</b></span> вихідний · <span class="tc tc-vac"><b>В</b></span> відпустка · <span class="tc tc-sick"><b>ТН</b></span> лікарняний · <span class="tc tc-in"><b>ІН</b></span> ЗСУ, інше · <span class="tc tc-man"><b>Р</b></span> змінено вручну${lead ? '. Натисніть на клітинку, щоб змінити код або години.' : ''}</p>`;
-  if (lead) h += card('Табель Excel', `<p class="small">За шаблоном «Табель обліку робочого часу» ОРУ, період: <b>${half === '1' ? '01–15' : half === '2' ? '16–' + monthEnd(m).slice(8) : '01–' + monthEnd(m).slice(8)} ${esc(monthName(m))}</b>. Підсумки в табелі рахуються формулами шаблону.</p>
+  if (lead) h += card('Табель Excel', `<p class="small">За шаблоном «Табель обліку робочого часу» ОРУ, період: <b>${half === '1' ? '01–15' : '01–' + monthEnd(m).slice(8)} ${esc(monthName(m))}</b>${half === '1' ? ' (аванс)' : ' — увесь місяць'}. Підсумки в табелі рахуються формулами шаблону.</p>
     <button type="button" class="btn primary" data-act="tabxlsx" data-m="${m}" data-h="${half}">⬇ Завантажити табель Excel</button>
     <details class="small"><summary>Норми годин офісного дня</summary><div class="row gap wrap">${fInp('Пн–Чт, год', 'tabNormDay', setting('tabNormDay', '8.25'), { mode: 'decimal' })}${fInp('Пт, год', 'tabNormFri', setting('tabNormFri', '7'), { mode: 'decimal' })}<button type="button" class="btn small" data-act="tabnorms">Зберегти</button></div></details>`);
   return page(lead ? 'Табель' : 'Мій табель', h, '#/staff');
@@ -223,7 +223,8 @@ ACTS.tabxlsx = async d => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await r.arrayBuffer());
     const ws = wb.worksheets[0];
-    const people = tabPeople(m), grid = tabGrid(m, people), days = tabHalfDays(m, half);
+    // за 1–15 — перша половина; за другу половину й за місяць — увесь місяць з 1-го числа (остаточний табель)
+    const people = tabPeople(m), grid = tabGrid(m, people), days = tabHalfDays(m, half === '1' ? '1' : 'all');
     if (people.length > TAB_TPL.pairs) throw new Error(`у шаблоні місце для ${TAB_TPL.pairs} працівників, а їх ${people.length}`);
     ws.getCell('BD5').value = monthName(m);
     ws.getCell('BH5').value = days[0].slice(8);
