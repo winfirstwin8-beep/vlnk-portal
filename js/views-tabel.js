@@ -242,7 +242,11 @@ ACTS.tabxlsx = async d => {
       });
     });
     for (let i = people.length; i < TAB_TPL.pairs; i++) { ws.getRow(TAB_TPL.first + 2 * i).hidden = true; ws.getRow(TAB_TPL.first + 2 * i + 1).hidden = true; }
-    ws.pageSetup = { ...(ws.pageSetup || {}), printArea: 'A1:BM108', orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true };
+    // ExcelJS псує область друку з шаблону ($A1 замість $A$1) — прибираємо її, а службові рядки й стовпці за межами друку ховаємо
+    if (ws.pageSetup) delete ws.pageSetup.printArea;
+    for (let r = 110; r <= ws.rowCount; r++) ws.getRow(r).hidden = true;
+    for (let c = 66; c <= 72; c++) ws.getColumn(c).hidden = true;
+    ws.pageSetup = { ...(ws.pageSetup || {}), orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true };
     wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
     const buf = await wb.xlsx.writeBuffer();
     const name = `Табель_ВЛНК_${m}_${days[0].slice(8)}-${days[days.length - 1].slice(8)}.xlsx`;
