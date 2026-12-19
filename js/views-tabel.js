@@ -261,8 +261,8 @@ ACTS.tabxlsx = async d => {
 
 // ═════════ ШКІДЛИВІ УМОВИ (ОХР): журнал і табель обліку часу роботи із шкідливими умовами праці ═════════
 // Джерело — щоденні звіти, де виконувався радіографічний контроль (RT > 0): працівники бригади, крім водія.
-// Години — 5…6 з кроком 0,25, випадково, але стабільно (не змінюються при повторному формуванні; «Інші години» — новий варіант).
-const OHR_STEPS = [5, 5.25, 5.5, 5.75, 6];
+// Години — 5,5…6,25 з кроком 0,25, випадково, але стабільно (не змінюються при повторному формуванні; «Інші години» — новий варіант).
+const OHR_STEPS = [5.5, 5.75, 6, 6.25];
 const ohrSeed = m => setting('ohrSeed:' + m, '1');
 function ohrHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 const ohrHours = (m, pid, d) => OHR_STEPS[ohrHash(ohrSeed(m) + '|' + pid + '|' + d) % OHR_STEPS.length];
@@ -297,13 +297,13 @@ function ohrCard(m) {
     return [esc(shortName(p.pib || '')), days, Math.round(hrs * 100) / 100, objs.map(x => esc(x.o.short || ohrObjText(x.o))).join('<br>')];
   });
   return card('Шкідливі умови праці (ОХР) · ' + esc(monthName(m)),
-    `<p class="small mute">Дні, коли працівник був у звіті з радіографічним контролем (RT), крім водія. Години — випадково від 5 до 6 з кроком 0,25; при повторному формуванні не змінюються.</p>` +
+    `<p class="small mute">Дні, коли працівник був у звіті з радіографічним контролем (RT), крім водія. Години — випадково від 5,5 до 6,25 з кроком 0,25; при повторному формуванні не змінюються.</p>` +
     (rows.length ? table(['Працівник', 'Днів', 'Годин', 'Обʼєкти'], rows, 'first') : empty('За цей місяць звітів з RT немає')) +
     `<div class="row gap wrap"><button type="button" class="btn primary" data-act="ohrxlsx" data-m="${m}"${rows.length ? '' : ' disabled'}>⬇ Журнал і табель ОХР (Excel)</button>
      <button type="button" class="btn ghost" data-act="ohrseed" data-m="${m}"${rows.length ? '' : ' disabled'}>🎲 Інші години</button></div>`);
 }
 ACTS.ohrseed = async d => {
-  if (!await ask('Згенерувати інший випадковий розподіл годин (5–6 год) за ' + monthName(d.m) + '? Попередній варіант зміниться.', 'Згенерувати')) return;
+  if (!await ask('Згенерувати інший випадковий розподіл годин (5,5–6,25 год) за ' + monthName(d.m) + '? Попередній варіант зміниться.', 'Згенерувати')) return;
   const k = 'ohrSeed:' + d.m, cur = all('Налаштування').find(r => r.key === k);
   const v = String(Date.now() % 100000);
   await save('Налаштування', cur ? { ...cur, value: v } : { key: k, value: v });
