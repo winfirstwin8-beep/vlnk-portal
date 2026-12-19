@@ -132,6 +132,7 @@ ROUTES.tabel = () => {
   }).join('');
   h += `<div class="tw tabgrid"><table class="tab"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
   h += `<p class="small mute tlegend"><span class="tc tc-ps"><b>ПС</b></span> пересувний (зі звіту) · <span class="tc tc-ps tc-plan"><b>ПС</b></span> за планом, звіту ще немає · <span class="tc"><b>·</b></span> явка в офісі · <span class="tc tc-off"><b>ВВ</b></span> вихідний · <span class="tc tc-vac"><b>В</b></span> відпустка · <span class="tc tc-sick"><b>ТН</b></span> лікарняний · <span class="tc tc-in"><b>ІН</b></span> ЗСУ, інше · <span class="tc tc-man"><b>Р</b></span> змінено вручну${lead ? '. Натисніть на клітинку, щоб змінити код або години.' : ''}</p>`;
+  if (lead) h += ohrCard(m);
   if (lead) h += card('Табель Excel', `<p class="small">За шаблоном «Табель обліку робочого часу» ОРУ, період: <b>${half === '1' ? '01–15' : '01–' + monthEnd(m).slice(8)} ${esc(monthName(m))}</b>${half === '1' ? ' (аванс)' : ' — увесь місяць'}. Підсумки в табелі рахуються формулами шаблону.</p>
     <button type="button" class="btn primary" data-act="tabxlsx" data-m="${m}" data-h="${half}">⬇ Завантажити табель Excel</button>
     <details class="small"><summary>Норми годин офісного дня</summary><div class="row gap wrap">${fInp('Пн–Чт, год', 'tabNormDay', setting('tabNormDay', '8.25'), { mode: 'decimal' })}${fInp('Пт, год', 'tabNormFri', setting('tabNormFri', '7'), { mode: 'decimal' })}<button type="button" class="btn small" data-act="tabnorms">Зберегти</button></div></details>`);
@@ -256,4 +257,147 @@ ACTS.tabxlsx = async d => {
     const res = await saveFile(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     if (res !== 'declined') toast('Табель збережено: ' + name);
   } catch (e) { toast('Не вдалося сформувати табель: ' + (e.message || e)); }
+};
+
+// ═════════ ШКІДЛИВІ УМОВИ (ОХР): журнал і табель обліку часу роботи із шкідливими умовами праці ═════════
+// Джерело — щоденні звіти, де виконувався радіографічний контроль (RT > 0): працівники бригади, крім водія.
+// Години — 5…6 з кроком 0,25, випадково, але стабільно (не змінюються при повторному формуванні; «Інші години» — новий варіант).
+const OHR_STEPS = [5, 5.25, 5.5, 5.75, 6];
+const ohrSeed = m => setting('ohrSeed:' + m, '1');
+function ohrHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const ohrHours = (m, pid, d) => OHR_STEPS[ohrHash(ohrSeed(m) + '|' + pid + '|' + d) % OHR_STEPS.length];
+const ohrIsRt = r => !isSummary(r) && !truthy(r.travel) && volRows(r).reduce((s, v) => s + num(v.rt), 0) > 0;
+const ohrObj = r => (r.taskId && taskObj(get('Завдання', r.taskId))) || get('Обʼєкти', r.objectId) || {};
+const ohrRank = p => String(p.rank || '').trim() || ((String(p.posada || '').match(/(\d)\s*р(\.|озр)/) || [])[1] || '');
+/** {people: [{p, objs: [{o, days: [[date, hours]]}]}]} за місяць. */
+function ohrData(m) {
+  const from = m + '-01', to = monthEnd(m);
+  const byP = {}; // pid -> {oid -> {o, days: Map}}
+  const seen = new Set();
+  reportsIn(from, to, ohrIsRt).sort((a, b) => a.date.localeCompare(b.date)).forEach(r => {
+    const o = ohrObj(r), oid = o.id || r.objectId || '—';
+    arr(r.workers).filter(w => w !== r.driverId).forEach(pid => {
+      if (seen.has(pid + '|' + r.date)) return; // один запис на людину за день
+      seen.add(pid + '|' + r.date);
+      const P = byP[pid] = byP[pid] || {};
+      const X = P[oid] = P[oid] || { o, days: [] };
+      X.days.push([r.date, ohrHours(m, pid, r.date)]);
+    });
+  });
+  const order = tabPeople(m).map(p => p.id);
+  const pids = Object.keys(byP).sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+  return { people: pids.map(pid => ({ p: get('Персонал', pid) || { id: pid, pib: personName(pid) }, objs: Object.values(byP[pid]).sort((a, b) => a.days[0][0].localeCompare(b.days[0][0])) })) };
+}
+const ohrObjText = o => String(o.name || o.short || '—').trim();
+
+function ohrCard(m) {
+  const D = ohrData(m);
+  const rows = D.people.map(({ p, objs }) => {
+    const days = objs.reduce((s, x) => s + x.days.length, 0), hrs = objs.reduce((s, x) => s + x.days.reduce((a, d) => a + d[1], 0), 0);
+    return [esc(shortName(p.pib || '')), days, Math.round(hrs * 100) / 100, objs.map(x => esc(x.o.short || ohrObjText(x.o))).join('<br>')];
+  });
+  return card('Шкідливі умови праці (ОХР) · ' + esc(monthName(m)),
+    `<p class="small mute">Дні, коли працівник був у звіті з радіографічним контролем (RT), крім водія. Години — випадково від 5 до 6 з кроком 0,25; при повторному формуванні не змінюються.</p>` +
+    (rows.length ? table(['Працівник', 'Днів', 'Годин', 'Обʼєкти'], rows, 'first') : empty('За цей місяць звітів з RT немає')) +
+    `<div class="row gap wrap"><button type="button" class="btn primary" data-act="ohrxlsx" data-m="${m}"${rows.length ? '' : ' disabled'}>⬇ Журнал і табель ОХР (Excel)</button>
+     <button type="button" class="btn ghost" data-act="ohrseed" data-m="${m}"${rows.length ? '' : ' disabled'}>🎲 Інші години</button></div>`);
+}
+ACTS.ohrseed = async d => {
+  if (!await ask('Згенерувати інший випадковий розподіл годин (5–6 год) за ' + monthName(d.m) + '? Попередній варіант зміниться.', 'Згенерувати')) return;
+  const k = 'ohrSeed:' + d.m, cur = all('Налаштування').find(r => r.key === k);
+  const v = String(Date.now() % 100000);
+  await save('Налаштування', cur ? { ...cur, value: v } : { key: k, value: v });
+  savedMsg('Години змінено'); render();
+};
+
+ACTS.ohrxlsx = async d => {
+  const m = d.m;
+  try {
+    toast('Формую журнал і табель ОХР…');
+    await loadExcel();
+    const D = ohrData(m);
+    if (!D.people.length) return toast('За цей місяць звітів з RT немає');
+    const wb = wbNew();
+    const thin = { style: 'thin' }, box = { top: thin, left: thin, bottom: thin, right: thin };
+    const st = (c, o = {}) => { c.font = { name: FONT, size: o.size || 9, bold: !!o.bold }; c.alignment = { vertical: 'middle', horizontal: o.h || 'center', wrapText: true, ...(o.rot ? { textRotation: o.rot } : {}) }; if (o.border !== false) c.border = box; };
+    const nDays = +monthEnd(m).slice(8);
+
+    // ── ТабельОХР ──
+    const t = wb.addWorksheet('ТабельОХР', { pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    t.getColumn(1).width = 5; t.getColumn(2).width = 10; t.getColumn(3).width = 17.4; t.getColumn(4).width = 14; t.getColumn(5).width = 6;
+    for (let i = 0; i < 31; i++) t.getColumn(6 + i).width = 3.6;
+    t.getColumn(37).width = 34.4; t.getColumn(38).width = 11; t.getColumn(39).width = 13;
+    const H = [[1, '№№ п-п'], [2, 'Таб. №'], [3, "Прізвище, ім'я, по батькові"], [4, 'Професія, посада'], [5, 'Розряд, оклад'], [37, "Зміст робіт та об'єкт, на якому проводились роботи"], [38, 'Час робіт в шкідливих умовах (особливий характер робіт) (годин)'], [39, 'Кількість днів, в які час роботи в шкід.умовах (особливий характер робіт) становить 50% і більше']];
+    H.forEach(([c, v]) => { t.mergeCells(1, c, 3, c); t.getCell(1, c).value = v; for (let r = 1; r <= 3; r++) st(t.getCell(r, c), { bold: true }); });
+    t.mergeCells(1, 6, 2, 36); t.getCell(1, 6).value = 'Числа місяця';
+    for (let r = 1; r <= 2; r++) for (let c = 6; c <= 36; c++) st(t.getCell(r, c), { bold: true });
+    for (let i = 1; i <= 31; i++) { t.getCell(3, 5 + i).value = i; st(t.getCell(3, 5 + i), { bold: true }); }
+    t.getRow(1).height = 30; t.getRow(2).height = 30; t.getRow(3).height = 30;
+    let r = 4;
+    D.people.forEach(({ p, objs }, i) => {
+      objs.forEach((x, j) => {
+        const row = t.getRow(r);
+        if (j === 0) row.getCell(1).value = i + 1;
+        row.getCell(2).value = /^\d+$/.test(String(p.tabNo || '')) ? Number(p.tabNo) : (p.tabNo || '');
+        row.getCell(3).value = tabPib(p.pib); row.getCell(4).value = p.posada || ''; row.getCell(5).value = ohrRank(p) ? Number(ohrRank(p)) : '';
+        x.days.forEach(([dd, h]) => { row.getCell(5 + +dd.slice(8)).value = h; });
+        row.getCell(37).value = ohrObjText(x.o);
+        row.getCell(38).value = { formula: `SUM(F${r}:AJ${r})` };
+        row.getCell(39).value = { formula: `COUNTIF(F${r}:AJ${r},">=4")` };
+        for (let c = 1; c <= 39; c++) st(row.getCell(c), { h: c === 3 || c === 4 || c === 37 ? 'left' : 'center' });
+        for (let c = 6 + nDays; c <= 36; c++) row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } };
+        r++;
+      });
+    });
+    t.views = [{ state: 'frozen', xSplit: 5, ySplit: 3 }];
+
+    // ── ЖурналОХР ──
+    const j = wb.addWorksheet('ЖурналОХР', { pageSetup: { orientation: 'portrait', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    [6, 11.9, 14.9, 20.3, 25.6, 11, 13].forEach((w, i) => (j.getColumn(i + 1).width = w));
+    ['Додаток 2 до наказу ', 'ТОВ ОГТС України', 'від 31.07.2019 р. № 88'].forEach((v, i) => { const c = j.getCell(1 + i, 6); c.value = v; st(c, { size: 10, h: 'left', border: false }); c.alignment = { horizontal: 'left' }; });
+    [['Типова форма журналу', 5], ['обліку часу роботи із шкідливими і важкими умовами праці', 6], [setting('ohrUnit', 'випробувальна лабораторія неруйнівного контролю оперативно- ремонтного управління'), 7]].forEach(([v, row]) => {
+      j.mergeCells(row, 1, row, 7); const c = j.getCell(row, 1); c.value = v; st(c, { size: 12, bold: row !== 7, border: false });
+    });
+    j.mergeCells(8, 1, 8, 7); const mc = j.getCell(8, 1); mc.value = 'за ' + monthName(m); st(mc, { size: 11, border: false });
+    ['№ з/с', 'Дата ', 'Професія', 'Прізвище, імя по батькові виконавця', 'Зміст робіт та обєкт, на якому проводились роботи', 'Час роботи із шкідливими умовами праці, годин', 'Кількість днів, в які час роботи із шкідливими умовами праці становить 50% і більше']
+      .forEach((v, i) => { const c = j.getCell(9, i + 1); c.value = v; st(c, { bold: true, size: 10 }); j.getCell(10, i + 1).value = i + 1; st(j.getCell(10, i + 1), { size: 10 }); });
+    j.getRow(9).height = 110;
+    let q = 11;
+    D.people.forEach(({ p, objs }, i) => {
+      objs.forEach(x => {
+        const a = q;
+        x.days.forEach(([dd, h], k) => {
+          const row = j.getRow(q);
+          if (k === 0) { row.getCell(1).value = i + 1; row.getCell(3).value = p.posada || ''; row.getCell(4).value = tabPib(p.pib); row.getCell(5).value = ohrObjText(x.o); }
+          const dc = row.getCell(2); dc.value = new Date(dd + 'T00:00:00Z'); dc.numFmt = 'dd.mm.yyyy';
+          row.getCell(6).value = h;
+          row.getCell(7).value = { formula: `IF(F${q}>=4,1,0)` };
+          for (let c = 1; c <= 7; c++) st(row.getCell(c), { size: 10, h: c === 3 || c === 4 || c === 5 ? 'left' : 'center' });
+          row.getCell(2).numFmt = 'dd.mm.yyyy';
+          q++;
+        });
+        if (q - a > 1) [3, 4, 5].forEach(c => j.mergeCells(a, c, q - 1, c));
+        // висота рядків блоку, щоб назва обʼєкта, посада й ПІБ вмістилися повністю
+        const lines = Math.max(Math.ceil(ohrObjText(x.o).length / 26), Math.ceil(String(p.posada || '').length / 14), Math.ceil(String(p.pib || '').length / 19), 1);
+        const per = Math.max(15, Math.ceil(lines * 13.5 / (q - a)));
+        for (let rr = a; rr < q; rr++) j.getRow(rr).height = per;
+        const tot = j.getRow(q);
+        j.mergeCells(q, 1, q, 5); tot.getCell(1).value = 'ВСЬОГО';
+        tot.getCell(6).value = { formula: `SUM(F${a}:F${q - 1})` };
+        tot.getCell(7).value = { formula: `SUM(G${a}:G${q - 1})` };
+        for (let c = 1; c <= 7; c++) st(tot.getCell(c), { size: 10, bold: true, h: c === 1 ? 'right' : 'center' });
+        q += 2;
+      });
+    });
+    const sig = setting('headName', '');
+    j.getCell(q + 1, 1).value = (setting('headPosition', 'Начальник ВЛНК')) + '   ________________   ' + sig;
+    j.getCell(q + 1, 1).font = { name: FONT, size: 11 };
+    j.views = [{ state: 'frozen', ySplit: 10 }];
+    [t, j].forEach(ws => { if (ws.properties) delete ws.properties.outlineProperties; });
+    wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
+    const buf = await wb.xlsx.writeBuffer();
+    const name = `ОХР_ВЛНК_${m}.xlsx`;
+    const res = await saveFile(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    if (res !== 'declined') toast('Збережено: ' + name);
+  } catch (e) { toast('Не вдалося сформувати: ' + (e.message || e)); }
 };
