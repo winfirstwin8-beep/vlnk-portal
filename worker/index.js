@@ -326,7 +326,7 @@ async function importRows(env, u, b) {
 const KIND = {
   upload: { t: 'Завдання', slot: 'order' }, uploadproto: { t: 'Протоколи', slot: 'file' }, uploaddoc: { t: 'Документи', slot: 'file' },
   uploadcert: { t: 'Сертифікати', slot: 'file' }, uploadcalib: { t: 'Обладнання', slot: 'file' }, uploadpass: { t: 'Обладнання', slot: 'pass' },
-  uploadeqphoto: { t: 'ФотоОбладнання', slot: 'file' }
+  uploadeqphoto: { t: 'ФотоОбладнання', slot: 'file' }, uploadcar: { t: 'Авто', slot: 'file' }
 };
 const SLOT_FIELDS = {
   file: ['file', 'fileName', 'fileId'], pass: ['passFile', 'passFileName', 'passFileId'],
@@ -360,6 +360,9 @@ async function filePlace(env, t, p, slot, origName, mime, by) {
   } else if (t === 'ФотоОбладнання') {
     folders = ['Обладнання', 'Фото'];
     name = 'Фото ' + (p.stage || '') + ' ' + (p.date || '') + ' ' + p.id;
+  } else if (t === 'Авто') {
+    folders = ['Авто', [p.name, p.plate].filter(Boolean).join(' ') || 'Без назви'];
+    name = 'Техпаспорт ' + [p.name, p.plate, p.regSeries, p.regNo].filter(Boolean).join(' ');
   } else if (t === 'Обладнання') {
     folders = ['Обладнання', p.name || p.invNo || 'Без назви'];
     name = (slot === 'pass' ? 'Паспорт ' : 'Свідоцтво про калібрування ') + (p.name || '') + (p.invNo ? ' інв. ' + p.invNo : '');

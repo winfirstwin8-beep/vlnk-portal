@@ -2063,7 +2063,7 @@ ROUTES.fleet = () => {
   let h = card('Сезон норм', `<p>Зараз діють <b>${nowW ? 'зимові' : 'літні'}</b> норми. Зимовий період: <b>${mdText(w.from)} – ${mdText(w.to)}</b>.</p>
     <p class="small mute">У звітах норма береться на дату звіту. Якщо зимову норму не задано — застосовується літня.</p>
     <form data-form="winter" class="grid2">${fInp('Початок зимового періоду', 'winterFrom', mdText(w.from), { ph: '01.11' })}${fInp('Кінець зимового періоду', 'winterTo', mdText(w.to), { ph: '31.03' })}<button class="btn ghost" type="submit">Зберегти період</button></form>`);
-  h += card('Автомобілі', all('Авто').map(c => `<a class="item" href="#/carform/${esc(c.id)}"><div class="row between"><b>${esc(c.name)} ${esc(c.plate || '')}</b>${badge(esc(c.fuel || ''))}</div>${c.sapNo ? `<span class="small mute">SAP № ${esc(c.sapNo)}</span>` : ''}
+  h += card('Автомобілі', all('Авто').map(c => `<a class="item" href="#/car/${esc(c.id)}"><div class="row between"><b>${esc(c.name)} ${esc(c.plate || '')}</b>${badge(esc(c.fuel || ''))}</div>${c.sapNo ? `<span class="small mute">SAP № ${esc(c.sapNo)}</span>` : ''}
     <div class="normgrid"><span></span><span>літня</span><span>зимова</span>
       <span>Норма, л/100 км</span><b class="${nowW ? '' : 'pri'}">${nv(c.norm100)}</b><b class="${nowW ? 'pri' : ''}">${nv(c.norm100W)}</b>
       <span>Важкі дорожні умови, л/100 км</span><b class="${nowW ? '' : 'pri'}">${nv(c.normHeavy)}</b><b class="${nowW ? 'pri' : ''}">${nv(c.normHeavyW)}</b>

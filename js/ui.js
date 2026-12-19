@@ -34,7 +34,7 @@ const HUBS = {
   people: () => [['#/staff', 'Працівники'], ['#/visitors', 'Відповідальні замовника', isLead()], ['#/certs', 'Сертифікати'], ['#/vac', 'Відпустки'], ['#/tabel', isLead() ? 'Табель' : 'Мій табель'], ['#/ppe', 'ЗІЗ'], ['#/idk', 'ІДК'], ['#/hiddenstaff', 'Приховані', isLead()]],
   ohs: () => [['#/brief', 'Інструктажі'], ['#/acq', 'Ознайомлення'], ['#/docs', 'Інструкції'], ['#/nd', 'НД'], ['#/ackmatrix', 'Журнал ознайомлення']],
   equip: () => [['#/equip', 'Прилади'], ['#/kit', 'Комплектація авто'], ['#/kitnorm', 'Норми комплектації', isLead()]],
-  tech: () => [['#/fleet', 'Авто й генератори', isLead()], ['#/fuel', 'Паливо'], ['#/norms', 'Норми матеріалів']],
+  tech: () => [['#/cars', 'Автомобілі'], ['#/fleet', 'Норми палива й генератори', isLead()], ['#/fuel', 'Паливо'], ['#/norms', 'Норми матеріалів']],
   settings: () => [['#/settings', 'Загальні'], ['#/access', 'Доступ', isLead()], ['#/archive', 'Архів протоколів', isLead()], ['#/cf', 'Cloudflare', isLead() && isCf()], ['#/m365', 'Microsoft 365', (isLead() || isM365()) && !isCf()]]
 };
 /** Назва розділу в заголовку екрана (для розділів, зібраних з кількох колишніх екранів). */
@@ -42,7 +42,7 @@ const HUB_TITLE = { people: 'Люди', ohs: 'Охорона праці й до�
 const HUB_OF = { protocols: 'proto', protomon: 'proto', plan: 'plan', brigades: 'plan',
   staff: 'people', visitors: 'people', hiddenstaff: 'people', certs: 'people', vac: 'people', tabel: 'people', ppe: 'people', idk: 'people',
   brief: 'ohs', acq: 'ohs', docs: 'ohs', nd: 'ohs', ackmatrix: 'ohs',
-  equip: 'equip', kit: 'equip', kitnorm: 'equip', fleet: 'tech', fuel: 'tech', norms: 'tech',
+  equip: 'equip', kit: 'equip', kitnorm: 'equip', fleet: 'tech', cars: 'tech', fuel: 'tech', norms: 'tech',
   settings: 'settings', notifs: 'settings', access: 'settings', m365: 'settings' };
 function hubFor(r) {
   const k = HUB_OF[r.name];
@@ -60,7 +60,7 @@ function subTabs(hub) {
 const DLG_ROUTES = ['eqdocmail', 'calibmail', 'resend', 'invite',
   // фаза 3: форми створення й редагування — вікном поверх екрана
   'taskform', 'objform', 'personform', 'certform', 'vacform', 'briefform', 'acqform', 'docform', 'equipform', 'moveform',
-  'carform', 'genform', 'normform', 'ppeissue', 'ppeedit', 'ppenorm', 'ppeitem', 'idkform', 'kitmap', 'tabcell'];
+  'carform', 'genform', 'normform', 'ppeissue', 'ppeedit', 'ppenorm', 'ppeitem', 'idkform', 'kitmap', 'tabcell', 'carto', 'carnote'];
 const DLG = { el: null, kind: '', hash: '' };
 function closeDlg() {
   if (!DLG.el) return;
@@ -609,6 +609,7 @@ ROUTES.home = () => {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || num(b.updatedAt) - num(a.updatedAt));
   const al = prob.slice(0, 5).map(r => ({ cls: 'warn', href: '#/report/' + esc(r.id), text: `<b>⚠ ${esc(objShort(r.objectId))}</b> · Б${esc(r.brigade)}, ${uaDate(r.date)}: ${esc(String(r.problems).slice(0, 140))}${String(r.problems).length > 140 ? '…' : ''}` }))
     .concat(alerts());
+  const RANK = { bad: 0, warn: 1 }; al.sort((x, y) => (RANK[x.cls] ?? 2) - (RANK[y.cls] ?? 2)); // спершу прострочене й термінове
   h += card('Потребує уваги', al.length ? `<ul class="alerts">${al.slice(0, 12).map(a => `<li class="${a.cls}"><a href="${a.href}">${a.text}</a></li>`).join('')}</ul>` + (al.length > 12 ? `<p class="small mute">і ще ${al.length - 12}…</p>` : '') : empty('Усе гаразд — нічого термінового'));
 
   // 4. Новини — коротко, дві останні
@@ -655,6 +656,7 @@ function alerts() {
     const ao = acqs().filter(b => briefOverdue(b) && acqStat(b).left);
     if (ao.length) out.push({ cls: 'bad', href: '#/acq', text: `Не ознайомились у строк: ${ao.map(b => esc(b.title) + ' (' + acqStat(b).left + ')').join('; ')}` });
     if (bo.length) out.push({ cls: 'bad', href: '#/brief', text: `Інструктажі не пройдені в строк: ${bo.map(b => esc(b.title) + ' (' + briefStat(b).left + ')').join('; ')}` });
+    if (typeof carAlerts === 'function') carAlerts().forEach(x => out.push(x));
     for (const e of all('Обладнання')) { if (!e.calibTo) continue; const v = validity(e.calibTo); if (v.cls !== 'ok') out.push({ cls: v.cls, href: '#/equip', text: `Повірка: ${esc(e.name)} ${esc(e.invNo || '')} — ${v.text}` }); }
     const req = all('Документи').filter(needAck);
     let miss = 0; staff().filter(p => p.role !== 'відвідувач').forEach(p => req.forEach(d => { if (!ackOf(d.id, p.id)) miss++; }));
@@ -703,7 +705,7 @@ ROUTES.menu = () => {
     ['#/staff', '👥', 'Люди', !vis],
     ['#/brief', '🎓', 'Охорона праці й документи', !vis],
     ['#/equip', '🧰', 'Обладнання', !vis],
-    [lead ? '#/fleet' : '#/fuel', '🚗', 'Техніка й матеріали', !vis],
+    ['#/cars', '🚗', 'Техніка й матеріали', !vis],
     ['#/gen', '📄', 'Формування документів', !vis],
     ['#/settings', '⚙️', 'Налаштування', true]
   ];
