@@ -31,7 +31,7 @@ const NAV_GROUP = {
 const HUBS = {
   proto: () => [['#/protocols', 'Протоколи'], ['#/protomon', 'Моніторинг по обʼєктах']],
   plan: () => [['#/plan', 'Календар'], ['#/brigades', 'Склад бригад']],
-  people: () => [['#/staff', 'Працівники'], ['#/visitors', 'Відповідальні замовника', isLead()], ['#/certs', 'Сертифікати'], ['#/vac', 'Відпустки'], ['#/ppe', 'ЗІЗ'], ['#/idk', 'ІДК'], ['#/hiddenstaff', 'Приховані', isLead()]],
+  people: () => [['#/staff', 'Працівники'], ['#/visitors', 'Відповідальні замовника', isLead()], ['#/certs', 'Сертифікати'], ['#/vac', 'Відпустки'], ['#/tabel', isLead() ? 'Табель' : 'Мій табель'], ['#/ppe', 'ЗІЗ'], ['#/idk', 'ІДК'], ['#/hiddenstaff', 'Приховані', isLead()]],
   ohs: () => [['#/brief', 'Інструктажі'], ['#/acq', 'Ознайомлення'], ['#/docs', 'Інструкції'], ['#/nd', 'НД'], ['#/ackmatrix', 'Журнал ознайомлення']],
   equip: () => [['#/equip', 'Прилади'], ['#/kit', 'Комплектація авто'], ['#/kitnorm', 'Норми комплектації', isLead()]],
   tech: () => [['#/fleet', 'Авто й генератори', isLead()], ['#/fuel', 'Паливо'], ['#/norms', 'Норми матеріалів']],
@@ -40,7 +40,7 @@ const HUBS = {
 /** Назва розділу в заголовку екрана (для розділів, зібраних з кількох колишніх екранів). */
 const HUB_TITLE = { people: 'Люди', ohs: 'Охорона праці й документи', equip: 'Обладнання', tech: 'Техніка й матеріали', plan: 'Планування' };
 const HUB_OF = { protocols: 'proto', protomon: 'proto', plan: 'plan', brigades: 'plan',
-  staff: 'people', visitors: 'people', hiddenstaff: 'people', certs: 'people', vac: 'people', ppe: 'people', idk: 'people',
+  staff: 'people', visitors: 'people', hiddenstaff: 'people', certs: 'people', vac: 'people', tabel: 'people', ppe: 'people', idk: 'people',
   brief: 'ohs', acq: 'ohs', docs: 'ohs', nd: 'ohs', ackmatrix: 'ohs',
   equip: 'equip', kit: 'equip', kitnorm: 'equip', fleet: 'tech', fuel: 'tech', norms: 'tech',
   settings: 'settings', notifs: 'settings', access: 'settings', m365: 'settings' };
@@ -60,7 +60,7 @@ function subTabs(hub) {
 const DLG_ROUTES = ['eqdocmail', 'calibmail', 'resend', 'invite',
   // фаза 3: форми створення й редагування — вікном поверх екрана
   'taskform', 'objform', 'personform', 'certform', 'vacform', 'briefform', 'acqform', 'docform', 'equipform', 'moveform',
-  'carform', 'genform', 'normform', 'ppeissue', 'ppeedit', 'ppenorm', 'ppeitem', 'idkform', 'kitmap'];
+  'carform', 'genform', 'normform', 'ppeissue', 'ppeedit', 'ppenorm', 'ppeitem', 'idkform', 'kitmap', 'tabcell'];
 const DLG = { el: null, kind: '', hash: '' };
 function closeDlg() {
   if (!DLG.el) return;
