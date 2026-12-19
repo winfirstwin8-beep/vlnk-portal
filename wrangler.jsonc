@@ -19,7 +19,7 @@
     "MS_TENANT": "60c90dc4-2c12-4a20-ace8-b478f9616448",
     "MS_CLIENT_ID": "79058944-feaa-4f19-8362-9d6b998cf1e6",
     // адреси, що мають права керівника ще до перенесення «Персоналу» (перше налаштування)
-    "ADMIN_EMAILS": "manzya-mp@tsoua.com"
+    "ADMIN_EMAILS": "winfirstwin8@gmail.com"
   },
   "observability": { "enabled": true }
 }
