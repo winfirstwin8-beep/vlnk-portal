@@ -1,12 +1,13 @@
 /* Портал ВЛНК — ядро: утиліти, локальна база (IndexedDB), синхронізація, розрахунки */
 'use strict';
 
-const VER = '1.9.30';
+const VER = '1.9.31';
 /** Мінімальна версія серверного коду (Code.gs), з якою працює цей застосунок. */
 const NEED_API = '1.9.0';
 const CORP_RE = /@([a-z0-9-]+\.)*tsoua\.com$/i; // корпоративні адреси
 /** Що нового — показується один раз після оновлення (коротко, для працівників). */
 const CHANGES = {
+  '1.9.31': ['Підготовка до власного сервера Cloudflare: вхід працівників через Google, відповідальних від замовника — через Microsoft', 'Налаштування → «Архів протоколів»: усі протоколи за період одним ZIP з таблицею-описом'],
   '1.9.30': ['Передача обладнання: отримувач бачить на головній повідомлення «🧰 Вам передано обладнання» (що, від кого, стан, комплект) з кнопкою переходу до підтвердження отримання; повідомлення зникає після підтвердження'],
   '1.9.29': ['Форми створення й редагування (завдання, обʼєкт, працівник, сертифікат, відпустка, інструктаж, ознайомлення, документ, прилад, передача обладнання, авто, генератор, норми, ЗІЗ, ІДК, комплектація) відкриваються вікном поверх екрана — без переходу на окрему сторінку'],
   '1.9.28': ['Меню «Ще» — 9 розділів замість 18 плиток: Обʼєкти, Планування, Протоколи НК, Люди, Охорона праці й документи, Обладнання, Техніка й матеріали, Формування документів, Налаштування',
@@ -403,6 +404,7 @@ async function applyLocal(t, row) { putMem(t, row); await IDB.putMany('rows', [[
 // ───────── синхронізація ─────────
 async function api(body, timeoutMs = 90000) {
   if (typeof isM365 === 'function' && isM365() && MODE !== 'demo') return m365Api(body); // Microsoft 365 замість Apps Script
+  if (typeof isCf === 'function' && isCf() && MODE !== 'demo') return cfApi(body, timeoutMs); // власний сервер Cloudflare
   const ctl = new AbortController();
   const tm = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -579,7 +581,7 @@ async function notifFlush() {
 
 // ───────── push-сповіщення на телефон (окремий сервер Push.gs; працюють і коли портал закрито) ─────────
 const PUSH_T = ['Завдання', 'Новини', 'Протоколи'];
-const pushApi = () => (typeof isM365 === 'function' && isM365()) ? '' : String(setting('pushApi', '') || LS.get('pushApi') || CFG.pushApi || '').trim();
+const pushApi = () => ((typeof isM365 === 'function' && isM365()) || (typeof isCf === 'function' && isCf())) ? '' : String(setting('pushApi', '') || LS.get('pushApi') || CFG.pushApi || '').trim();
 const pushOn = () => LS.get('pushOn') === '1';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 async function pushCall(body, timeoutMs = 60000) {

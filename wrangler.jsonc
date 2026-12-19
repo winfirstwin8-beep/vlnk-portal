@@ -1,0 +1,25 @@
+// Портал ВЛНК на Cloudflare: сайт (статичні файли), сервер /api (worker/index.js), база D1, файли R2.
+{
+  "name": "vlnk-portal",
+  "account_id": "5a93abfb6974a67d5e936e9302bb7a8b",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": ".", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api", "/api/*"] },
+  "d1_databases": [
+    // database_id — з панелі Cloudflare: Storage & Databases → D1 → vlnk
+    { "binding": "DB", "database_name": "vlnk", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "vlnk-files" }
+  ],
+  "vars": {
+    // OAuth Client ID з Google Cloud Console (вхід працівників через Gmail)
+    "GOOGLE_CLIENT_ID": "",
+    // Microsoft 365 (вхід відповідальних від замовника @tsoua.com)
+    "MS_TENANT": "60c90dc4-2c12-4a20-ace8-b478f9616448",
+    "MS_CLIENT_ID": "79058944-feaa-4f19-8362-9d6b998cf1e6",
+    // адреси, що мають права керівника ще до перенесення «Персоналу» (перше налаштування)
+    "ADMIN_EMAILS": "manzya-mp@tsoua.com"
+  },
+  "observability": { "enabled": true }
+}

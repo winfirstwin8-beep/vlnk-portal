@@ -35,7 +35,7 @@ const HUBS = {
   ohs: () => [['#/brief', 'Інструктажі'], ['#/acq', 'Ознайомлення'], ['#/docs', 'Інструкції'], ['#/nd', 'НД'], ['#/ackmatrix', 'Журнал ознайомлення']],
   equip: () => [['#/equip', 'Прилади'], ['#/kit', 'Комплектація авто'], ['#/kitnorm', 'Норми комплектації', isLead()]],
   tech: () => [['#/fleet', 'Авто й генератори', isLead()], ['#/fuel', 'Паливо'], ['#/norms', 'Норми матеріалів']],
-  settings: () => [['#/settings', 'Загальні'], ['#/access', 'Доступ', isLead()], ['#/m365', 'Microsoft 365', isLead() || isM365()]]
+  settings: () => [['#/settings', 'Загальні'], ['#/access', 'Доступ', isLead()], ['#/archive', 'Архів протоколів', isLead()], ['#/cf', 'Cloudflare', isLead() && isCf()], ['#/m365', 'Microsoft 365', (isLead() || isM365()) && !isCf()]]
 };
 /** Назва розділу в заголовку екрана (для розділів, зібраних з кількох колишніх екранів). */
 const HUB_TITLE = { people: 'Люди', ohs: 'Охорона праці й документи', equip: 'Обладнання', tech: 'Техніка й матеріали', plan: 'Планування' };
@@ -408,6 +408,7 @@ ACTS.install = async () => { if (!installPrompt) return; installPrompt.prompt();
 function showLogin(reauth) {
   $('#app').hidden = true;
   const L = $('#login'); L.hidden = false;
+  if (typeof isCf === 'function' && isCf()) return cfShowLogin(reauth);
   if (isM365()) {
     L.innerHTML = `<div class="login">
       <img class="login-logo" src="icons/logo.png" alt="NDT ВЛНК">
@@ -507,6 +508,12 @@ async function start() {
   MODE = LS.get('mode') || MODE; ME = LS.json('user') || ME;
   CFG = { ...(window.VLNK_CONFIG || {}) };
   CFG.api = LS.get('api') || CFG.api || '';
+  if (isCf()) {
+    // повернення зі сторінки входу Google / Microsoft
+    let r = null;
+    try { r = await cfHandleRedirect(); } catch (e) { toast('Вхід: ' + e.message); }
+    if (r) { await IDB.open('vlnk'); return doLogin(r); }
+  }
   if (isM365()) {
     // повернення зі сторінки входу Microsoft
     try {

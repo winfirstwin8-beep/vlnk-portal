@@ -1,8 +1,8 @@
 /* Service worker: застосунок відкривається і працює без інтернету */
-const CACHE = 'vlnk-v1.9.30';
+const CACHE = 'vlnk-v1.9.31';
 const SHELL = [
   './', 'index.html', 'app.css', 'config.js', 'manifest.webmanifest',
-  'js/core.js', 'js/ui.js', 'js/m365.js', 'js/views-work.js', 'js/views-data.js', 'js/views-vac.js', 'js/views-ppe.js', 'js/views-brief.js', 'js/docs.js', 'js/demo.js',
+  'js/core.js', 'js/ui.js', 'js/cf.js', 'js/m365.js', 'js/views-work.js', 'js/views-data.js', 'js/views-vac.js', 'js/views-ppe.js', 'js/views-brief.js', 'js/docs.js', 'js/demo.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png', 'icons/logo.png'
 ];
 const LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'];
@@ -25,6 +25,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;                       // синхронізація (POST) — завжди в мережу
   const url = new URL(req.url);
+  if (url.origin === location.origin && /\/api(\/|$)/.test(url.pathname)) return; // сервер Cloudflare — завжди в мережу
   if (url.hostname.endsWith('google.com') || url.hostname.endsWith('googleusercontent.com')) return;
   const isLib = /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.test(url.hostname);
   if (url.origin === location.origin || isLib) {
