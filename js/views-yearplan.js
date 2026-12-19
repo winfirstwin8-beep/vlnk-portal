@@ -21,10 +21,15 @@ function ypJoints(o, Y) {
   const step = num(o.rtStep) || YP_STEP;
   let cum = 0, prev = 0;
   ypMonths(Y).forEach(([k]) => { cum += num(mon[k]); const j = Math.ceil(cum / step - 1e-9); res[k] = Math.max(0, j - prev); prev = j; });
-  if (num(o.rtJointsPlan)) { // керівник вказав загальну кількість стиків — розподіляємо пропорційно метрам
-    const tot = Object.values(res).reduce((a, b) => a + b, 0) || 1, want = num(o.rtJointsPlan);
-    let acc = 0, left = want; const ks = Object.keys(res).filter(k => res[k]);
-    ks.forEach((k, i) => { const v = i === ks.length - 1 ? left : Math.round(res[k] / tot * want); res[k] = v; left -= v; acc += v; });
+  if (o.rtJointsPlan !== undefined && o.rtJointsPlan !== '' && o.rtJointsPlan !== null) { // кількість стиків задана (з графіка ОРУ або вручну) — розподіл пропорційно метрам, найбільші залишки
+    const want = Math.round(num(o.rtJointsPlan)), ks = ypMonths(Y).map(([k]) => k), w = ks.map(k => num(mon[k])), W = w.reduce((a, b) => a + b, 0);
+    ks.forEach(k => { res[k] = 0; });
+    if (want && W) {
+      const exact = w.map(x => x / W * want), base = exact.map(Math.floor);
+      let left = want - base.reduce((a, b) => a + b, 0);
+      exact.map((x, i) => [x - base[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0 && w[i]) { base[i]++; left--; } });
+      ks.forEach((k, i) => { res[k] = base[i]; });
+    }
   }
   return res;
 }
@@ -68,7 +73,7 @@ ROUTES.yearplan = () => {
     sumRow('Проявник, л', k => fmtN3(k ? mat[k].dev : all12(x => mat[x].dev))) +
     sumRow('Фіксаж, л', k => fmtN3(k ? mat[k].fix : all12(x => mat[x].fix)));
   h += `<div class="tw tabgrid"><table class="tab yp"><thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
-  h += `<p class="small mute">Стики RT для ЛЧ: 1 стик на кожні ${YP_STEP} м ремонту (крок можна змінити в плані обʼєкта, напр. 10 або 5 м при заміні труб), рахується наростаючим підсумком — за рік ⌈план / крок⌉. Для переходів — кількість стиків, вказана в плані обʼєкта. Матеріали — за <a href="#/norms">нормами витрат</a> для діаметра (плівка, проявник, фіксаж на 1 стик).</p>`;
+  h += `<p class="small mute">Стики RT — з колонки «Кількість стиків» графіка ОРУ (розподілено по місяцях пропорційно метрам); якщо її немає — для ЛЧ 1 стик на кожні ${YP_STEP} м ремонту (крок можна змінити в плані обʼєкта, напр. 10 або 5 м при заміні труб), рахується наростаючим підсумком — за рік ⌈план / крок⌉. Для переходів — кількість стиків, вказана в плані обʼєкта. Матеріали — за <a href="#/norms">нормами витрат</a> для діаметра (плівка, проявник, фіксаж на 1 стик).</p>`;
   if (noNorm.size) h += `<div class="note warn">Немає норм матеріалів для діаметрів: ${[...noNorm].map(esc).join(', ')} — додайте їх у «Норми матеріалів».</div>`;
   return page('План ' + Y, h, '#/plan');
 };
@@ -115,10 +120,14 @@ ROUTES.ypimport = () => {
   if (P) {
     const n = P.rows.filter(x => !x.match).length, u = P.rows.filter(x => x.match && x.changed).length, s = P.rows.length - n - u;
     h += card(`Перевірка: ${esc(P.file)}`, `<p>Рядків: <b>${P.rows.length}</b> · нових обʼєктів: <b>${n}</b> · оновиться: <b>${u}</b> · без змін: <b>${s}</b></p>` +
-      table(['', 'Коротка назва', 'Ø', 'ЛВУМГ', 'План, ' + P.year, 'Знайдено на порталі'], P.rows.map(x => [x.match ? (x.changed ? badge('оновити', 'warn') : badge('без змін')) : badge('новий', 'ok'), esc(x.short), esc(String(x.diameter || '')), esc(x.lvumg || ''), fmtN(x.sum) + (x.cat === 'Перехід' ? ' об.' : ' м'), x.match ? esc(x.match.short || '') + (x.how ? ` <span class="small mute">(${x.how})</span>` : '') : '—'])) +
+      table(['', 'Коротка назва', 'Ø', 'ЛВУМГ', 'План, ' + P.year, 'Стиків', 'Знайдено на порталі'], P.rows.map(x => [x.match ? (x.changed ? badge('оновити', 'warn') : badge('без змін')) : badge('новий', 'ok'), esc(x.short), esc(String(x.diameter || '')), esc(x.lvumg || ''), fmtN(x.sum) + (x.cat === 'Перехід' ? ' об.' : ' м'), x.joints === '' ? '—' : fmtN(x.joints), x.match ? esc(x.match.short || '') + (x.how ? ` <span class="small mute">(${x.how})</span>` : '') : '—'])) +
+      (P.orphans && P.orphans.length ? `<p class="small">На порталі є обʼєкти плану ${P.year}, яких немає у файлі: <b>${P.orphans.length}</b> (${P.orphans.slice(0, 8).map(o => esc(o.short)).join(', ')}${P.orphans.length > 8 ? '…' : ''}) — їхній план на ${P.year} буде очищено.</p>` : '') +
       (P.warn.length ? `<div class="note warn small">${P.warn.slice(0, 20).map(esc).join('<br>')}</div>` : '') +
-      `<div class="row gap"><button type="button" class="btn primary" data-act="ypapply"${n + u ? '' : ' disabled'}>Перенести на портал</button><button type="button" class="btn ghost" data-act="ypcancel">Скасувати</button></div>`);
+      `<div class="row gap"><button type="button" class="btn primary" data-act="ypapply"${n + u + (P.orphans || []).length ? '' : ' disabled'}>Перенести на портал</button><button type="button" class="btn ghost" data-act="ypcancel">Скасувати</button></div>`);
   }
+  const J = all('ІмпортиПлану').filter(x => !truthy(x.deleted)).sort((a, b) => num(b.at) - num(a.at));
+  h += card('Попередні імпорти', (J.length ? J.slice(0, 10).map(x => `<div class="item"><div class="row between"><b>${esc(x.file)}</b>${truthy(x.undone) ? badge('скасовано', 'mute') : `<button type="button" class="btn small ghost" data-act="ypundo" data-id="${esc(x.id)}">↶ Скасувати імпорт</button>`}</div><span class="small mute">${esc(fmtDT(x.at))} · ${esc(x.by || '')} · обʼєктів: ${esc(String(x.count || ''))} · план ${esc(x.year || '')}</span></div>`).join('') : empty('Імпортів ще не було')) +
+    (ypObjects(ypYear()).some(o => o.planCat) ? `<p class="small mute">Якщо план вносили імпортом до появи журналу (версії до 1.9.42), його можна прибрати повністю:</p><button type="button" class="btn small ghost" data-act="ypclear" data-y="${esc(ypYear())}">Очистити план ${esc(ypYear())} з графіка ОРУ</button>` : ''));
   return page('Імпорт плану ОРУ', h, '#/yearplan');
 };
 document.addEventListener('change', async e => {
@@ -137,7 +146,7 @@ async function ypParse(file) {
   if (!hr) throw new Error('не знайдено рядок заголовків («Назва обєкту»)');
   ws.getRow(hr).eachCell((c, i) => { H[String(ypCell(c.value) || '').replace(/\s+/g, ' ').trim().toLowerCase()] = i; });
   const col = re => { const k = Object.keys(H).find(x => re.test(x)); return k ? H[k] : 0; };
-  const C = { cat: col(/^об'?ʼ?єкт$/), short: col(/коротка/), name: col(/^назва об/), d: col(/діаметр/), lv: col(/лвумг/), toro: col(/^торо/), sub: col(/підзамовлення/), icp: col(/^icp/), br: col(/бригада/), unit: col(/одиниці/), len: col(/довжина/), fact: col(/факт попередніх/), note: col(/коментар/) };
+  const C = { cat: col(/^об'?ʼ?єкт$/), short: col(/коротка/), name: col(/^назва об/), d: col(/діаметр/), lv: col(/лвумг/), toro: col(/^торо/), sub: col(/підзамовлення/), icp: col(/^icp/), br: col(/бригада/), unit: col(/одиниці/), len: col(/довжина/), fact: col(/факт попередніх/), note: col(/коментар/), joints: col(/кількість стиків/) };
   const mi = MONTHS.map(mn => col(new RegExp('^' + mn + '$', 'i')));
   if (!C.name || mi.some(x => !x)) throw new Error('не знайдено колонки назви або місяців');
   const yv = Object.values(ws.getRow(hr - 1).values || []).map(ypCell).find(v => /^20\d\d$/.test(String(v))) || '2027';
@@ -156,18 +165,27 @@ async function ypParse(file) {
     const short = String(v(C.short) || '').trim() || name.slice(0, 40);
     const monthly = {}; let sum = 0;
     mi.forEach((ci, i) => { const x = num(v(ci)); if (x) { monthly[Y + '-' + z2(i + 1)] = x; sum += x; } });
+    // кількість стиків RT: значення формули з файлу (або перерахунок за формулою, якщо Excel не зберіг результат)
+    let joints = '';
+    if (C.joints) {
+      const raw = row.getCell(C.joints).value;
+      const res = ypCell(raw);
+      if (res !== '' && res !== null && res !== undefined && !isNaN(num(res))) joints = num(res);
+      else if (raw && raw.formula) joints = Math.ceil(sum / (/\*\s*0[.,]1/.test(raw.formula) ? 100 : 10));
+    }
+    const kind = C.joints ? String(ypCell(row.getCell(C.joints + 1).value) || '').trim() : '';
     const icp = String(v(C.icp) || '').trim(), sub = String(v(C.sub) || '').trim().replace(/\.0$/, ''), toro = String(v(C.toro) || '').trim().replace(/\.0$/, '');
     let match = null, how = '';
     if (icp) { const k = icp.toUpperCase(); match = byIcp[k] || objs.find(o => o.icp && String(o.icp).toUpperCase().startsWith(k)); if (match) how = 'ICP'; }
     if (!match && sub && bySub[sub]) { match = bySub[sub]; how = 'підзамовлення'; }
     if (!match && byShort[ypNorm(short)]) { match = byShort[ypNorm(short)]; how = 'коротка назва'; }
     if (!match && byName[ypNorm(name)]) { match = byName[ypNorm(name)]; how = 'повна назва'; }
-    const rec = { cat, short, name, diameter: num(v(C.d)) || v(C.d) || '', lvumg: String(v(C.lv) || '').trim(), soOrder: toro, soSubOrder: sub, icp, oruBrigade: String(v(C.br) || '').split('\n')[0].trim(), length: num(v(C.len)) || '', factBefore: num(v(C.fact)) || '', monthly, sum, row: r, match, how };
+    const rec = { cat, short, name, diameter: num(v(C.d)) || v(C.d) || '', lvumg: String(v(C.lv) || '').trim(), soOrder: toro, soSubOrder: sub, icp, oruBrigade: String(v(C.br) || '').split('\n')[0].trim(), length: num(v(C.len)) || '', factBefore: num(v(C.fact)) || '', monthly, sum, row: r, match, how, joints, kind: /^(ІК|МК)$/.test(kind) ? kind : '' };
     if (!sum) warn.push(`Рядок ${r} (${short}): план на ${Y} порожній`);
     if (match) {
       const m = obj(match.monthly);
       rec.changed = ['short', 'name', 'lvumg', 'soOrder', 'soSubOrder', 'icp', 'length'].some(k => rec[k] !== '' && String(rec[k]) !== String(match[k] ?? '')) || String(rec.diameter) !== String(match.diameter ?? '') ||
-        Object.keys({ ...monthly, ...Object.fromEntries(Object.entries(m).filter(([k]) => k.startsWith(Y))) }).some(k => num(monthly[k]) !== num(m[k])) || match.planCat !== cat;
+        String(joints) !== String(match.rtJointsPlan ?? '') || Object.keys({ ...monthly, ...Object.fromEntries(Object.entries(m).filter(([k]) => k.startsWith(Y))) }).some(k => num(monthly[k]) !== num(m[k])) || match.planCat !== cat;
     }
     rows.push(rec);
   });
@@ -175,29 +193,71 @@ async function ypParse(file) {
   // один обʼєкт порталу — один рядок файлу
   const used = new Map();
   rows.forEach(x => { if (!x.match) return; if (used.has(x.match.id)) { warn.push(`Рядки ${used.get(x.match.id)} і ${x.row}: обидва знайдено як «${x.match.short}» — другий буде створено окремим обʼєктом`); x.match = null; x.how = ''; } else used.set(x.match.id, x.row); });
-  return { file: file.name, year: Y, rows, warn };
+  // обʼєкти плану цього року на порталі, яких немає у файлі — план на рік буде очищено
+  const hit = new Set(rows.filter(x => x.match).map(x => x.match.id));
+  const orphans = ypObjects(Y).filter(o => o.planCat && !hit.has(o.id)).map(o => ({ id: o.id, short: o.short }));
+  return { file: file.name, year: Y, rows, warn, orphans };
 }
 ACTS.ypcancel = () => { UI.ypPreview = null; render(); };
 ACTS.ypapply = async () => {
   const P = UI.ypPreview; if (!P) return;
-  const todo = P.rows.filter(x => !x.match || x.changed);
-  if (!await ask(`Перенести на портал ${todo.length} обʼєктів плану ${P.year}? Нові буде створено, наявні — оновлено.`, 'Перенести')) return;
+  const todo = P.rows.filter(x => !x.match || x.changed), orph = P.orphans || [];
+  if (!await ask(`Перенести на портал ${todo.length} обʼєктів плану ${P.year}?${orph.length ? ` План ${P.year} буде очищено в ${orph.length} обʼєктах, яких немає у файлі.` : ''} Імпорт можна буде скасувати.`, 'Перенести')) return;
+  const before = {}, created = [];
   let n = 0;
   for (const x of todo) {
-    const src = x.match ? get('Обʼєкти', x.match.id) || x.match : { status: 'запланований', methods: x.cat === 'ЛЧ' ? ['RT', 'VT-W'] : [] };
+    const cur = x.match ? get('Обʼєкти', x.match.id) || x.match : null;
+    if (cur) before[cur.id] = cur;
+    const src = cur || { status: 'запланований', methods: x.cat === 'ЛЧ' ? ['RT', 'VT-W'] : [] };
     const mon = { ...obj(src.monthly) };
     Object.keys(mon).filter(k => k.startsWith(P.year + '-')).forEach(k => delete mon[k]);
     Object.assign(mon, x.monthly);
     const first = Object.keys(x.monthly).sort()[0];
     const row = { ...src, short: x.short, name: x.name, lvumg: x.lvumg || src.lvumg || '', planCat: x.cat, planYear: P.year, monthly: JSON.stringify(mon), ['plan' + P.year]: x.sum || '',
+      rtJointsPlan: x.joints, rtStep: '', ...(x.kind ? { oruKind: x.kind } : {}),
       ...(x.diameter !== '' ? { diameter: x.diameter } : {}), ...(x.soOrder ? { soOrder: x.soOrder } : {}), ...(x.soSubOrder ? { soSubOrder: x.soSubOrder } : {}), ...(x.icp && !String(src.icp || '').toUpperCase().startsWith(x.icp.toUpperCase()) ? { icp: x.icp } : {}),
       ...(x.length !== '' ? { length: x.length } : {}), ...(x.factBefore !== '' ? { factBefore: x.factBefore } : {}), ...(x.oruBrigade ? { oruBrigade: x.oruBrigade } : {}) };
     if (first && !src['start' + P.year]) row['start' + P.year] = first + '-01';
     Object.assign(row, ypMatPlan(row, P.year));
-    await save('Обʼєкти', row); n++;
+    const saved = await save('Обʼєкти', row); n++;
+    if (!cur) created.push(saved.id);
   }
+  for (const o of orph) {
+    const cur = get('Обʼєкти', o.id); if (!cur) continue;
+    before[cur.id] = cur;
+    const mon = { ...obj(cur.monthly) }; Object.keys(mon).filter(k => k.startsWith(P.year + '-')).forEach(k => delete mon[k]);
+    await save('Обʼєкти', { ...cur, monthly: JSON.stringify(mon), ['plan' + P.year]: '', rtJointsPlan: '', rtJointsYear: '' });
+  }
+  // журнал імпорту — для скасування
+  await save('ІмпортиПлану', { file: P.file, year: P.year, at: Date.now(), by: ME.name, created: JSON.stringify(created), before: JSON.stringify(before), count: n });
   UI.ypPreview = null; UI.ypy = P.year;
   savedMsg(`Перенесено обʼєктів: ${n}`); go('#/yearplan');
+};
+/** Скасування імпорту: створені обʼєкти видаляються, змінені — повертаються до стану перед імпортом. */
+ACTS.ypundo = async d => {
+  const J = get('ІмпортиПлану', d.id); if (!J || truthy(J.undone)) return;
+  const created = arr(J.created), before = obj(J.before);
+  const later = all('ІмпортиПлану').filter(x => !truthy(x.undone) && num(x.at) > num(J.at));
+  if (later.length) return toast('Спершу скасуйте пізніші імпорти (' + later.map(x => x.file).join(', ') + ')');
+  if (!await ask(`Скасувати імпорт «${J.file}»? ${created.length} створених обʼєктів буде видалено, ${Object.keys(before).length} змінених — повернуто до стану перед імпортом.`, 'Скасувати імпорт')) return;
+  for (const id of created) { const o = get('Обʼєкти', id); if (o) await save('Обʼєкти', { ...o, deleted: true }); }
+  for (const [id, row] of Object.entries(before)) await save('Обʼєкти', { ...row, id });
+  await save('ІмпортиПлану', { ...J, undone: true, undoneAt: Date.now(), undoneBy: ME.name });
+  savedMsg('Імпорт скасовано'); render();
+};
+/** Обʼєкти, внесені імпортом без журналу (до версії 1.9.42): створені під час імпорту можна прибрати, план року — очистити. */
+ACTS.ypclear = async d => {
+  const Y = d.y, list = ypObjects(Y).filter(o => o.planCat);
+  if (!await ask(`Очистити план ${Y} з графіка ОРУ в ${list.length} обʼєктах? Обʼєкти без звітів, завдань і протоколів, створені імпортом, буде видалено; в інших — очищено лише план ${Y}.`, 'Очистити')) return;
+  let del = 0, clr = 0;
+  for (const o of list) {
+    const used = all('Звіти').some(r => r.objectId === o.id) || all('Завдання').some(t => t.objectId === o.id) || all('Протоколи').some(p => p.objectId === o.id);
+    const fromImport = o.status === 'запланований' && !o.contact && !o.lat && !o.site && !o.settlement;
+    if (!used && fromImport) { await save('Обʼєкти', { ...o, deleted: true }); del++; continue; }
+    const mon = { ...obj(o.monthly) }; Object.keys(mon).filter(k => k.startsWith(Y + '-')).forEach(k => delete mon[k]);
+    await save('Обʼєкти', { ...o, monthly: JSON.stringify(mon), ['plan' + Y]: '', planCat: '', planYear: '', rtJointsPlan: '', rtJointsYear: '', rtStep: '' }); clr++;
+  }
+  savedMsg(`Видалено: ${del}, очищено план: ${clr}`); render();
 };
 
 // ───────── Excel: план і матеріали ─────────
