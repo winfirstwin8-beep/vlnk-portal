@@ -4,12 +4,13 @@ const APP_NAME = (window.VLNK_CONFIG && window.VLNK_CONFIG.appName) || 'Порт
 if (document.title !== APP_NAME) document.title = APP_NAME;
 'use strict';
 
-const VER = '1.9.39';
+const VER = '1.9.40';
 /** Мінімальна версія серверного коду (Code.gs), з якою працює цей застосунок. */
 const NEED_API = '1.9.0';
 const CORP_RE = /@([a-z0-9-]+\.)*tsoua\.com$/i; // корпоративні адреси
 /** Що нового — показується один раз після оновлення (коротко, для працівників). */
 const CHANGES = {
+  '1.9.40': ['Завдання, склад бригад, картка обʼєкта: автомобіль бригади (🚐) — посилання на картку автомобіля'],
   '1.9.39': ['Техніка → «Автомобілі»: картка авто — техпаспорт (серія, номер, скан), страховка, ОТК (техогляд), журнал ТО з пробігом і наступним ТО, зауваження та проблеми', 'Нагадування керівнику на головній: закінчення страховки й ОТК, наступне ТО, невиправлені зауваження', 'Зауваження до авто можуть додавати всі працівники'],
   '1.9.38': ['ОХР: години роботи в шкідливих умовах — від 5,5 до 6,25 з кроком 0,25'],
   '1.9.37': ['Табель → «Шкідливі умови праці (ОХР)»: журнал і табель обліку часу роботи із шкідливими умовами за місяць (Excel, 2 аркуші) — за звітами з радіографічним контролем, години 5–6 з кроком 0,25'],
@@ -962,8 +963,10 @@ function taskCrewHtml(t) {
   const mem = brigadeMembers(b);
   const rows = mem.map(id => { const p = get('Персонал', id) || {}; return `<div class="crewrow"><span>${esc(shortName(p.pib || '—'))}${id === b.leaderId ? ' ' + badge('старший') : ''}${truthy(p.isDriver) ? ' 🚐' : ''}</span><span class="small">таб. № <b>${esc(p.tabNo || '—')}</b></span></div>`; }).join('');
   return `<p class="small"><b>${brName(t.brigade)}</b></p>` + (rows || '<p class="small mute">склад бригади не призначено</p>') +
-    `<p class="small" style="margin-top:6px">🚐 ${b.carId ? carFull(b.carId) : '<span class="mute">автомобіль не закріплено</span>'}</p>`;
+    `<p class="small" style="margin-top:6px">${b.carId ? carLink(b.carId, '🚐 ' + carFull(b.carId)) : '🚐 <span class="mute">автомобіль не закріплено</span>'}</p>`;
 }
+/** Назва авто як посилання на його картку (для працівників). */
+const carLink = (id, html) => isVisitor() ? html : `<a class="carlink" href="#/car/${esc(id)}" title="Відкрити картку автомобіля">${html}</a>`;
 const carName = id => { const c = get('Авто', id); return c ? c.name + (c.plate ? ' ' + c.plate : '') : '—'; };
 const allPeople = () => all('Персонал').slice().sort((a, b) => String(a.pib).localeCompare(String(b.pib), 'uk'));
 /** Персонал лабораторії — без відвідувачів (вони в окремому розділі «Відвідувачі»). */

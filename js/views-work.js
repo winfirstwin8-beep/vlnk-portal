@@ -29,7 +29,7 @@ ROUTES.tasks = () => {
     const tasks = list.filter(t => String(t.brigade) === String(n) && !isPendingAhead(t)).sort((a, c) => String(a.dateFrom).localeCompare(String(c.dateFrom)));
     // склад бригади — в одному рядку з назвою «Бригада N»; під ним — авто
     const title = brigTitle(n, m);
-    const info = b && b.carId ? `<p class="small mute">🚐 ${esc(carName(b.carId))}</p>` : '';
+    const info = b && b.carId ? `<p class="small">${carLink(b.carId, '🚐 ' + esc(carName(b.carId)))}</p>` : '';
     // накази на відрядження — одразу під назвою бригади, перед складом
     // один наказ на всі виїзди бригади за місяць — одразу після напису «Бригада N»
     const ord = tasks.length ? hdrOrder(tasks) : '';
@@ -430,7 +430,7 @@ ROUTES.brigades = () => {
     const b = brigadeOf(m, n) || {};
     const mem = brigadeMembers(b);
     if (!lead) {
-      h += card(brName(n), mem.length ? `<ul class="plain">${mem.map(id => `<li>${esc(personName(id))}${id === b.leaderId ? ' ' + badge('старший') : ''}${truthy((get('Персонал', id) || {}).isDriver) ? ' 🚐' : ''}</li>`).join('')}</ul>${b.carId ? `<p>Авто: <b>${esc(carName(b.carId))}</b></p>` : ''}` : empty('Не призначено'));
+      h += card(brName(n), mem.length ? `<ul class="plain">${mem.map(id => `<li>${esc(personName(id))}${id === b.leaderId ? ' ' + badge('старший') : ''}${truthy((get('Персонал', id) || {}).isDriver) ? ' 🚐' : ''}</li>`).join('')}</ul>${b.carId ? `<p>Авто: <b>${carLink(b.carId, esc(carName(b.carId)))}</b></p>` : ''}` : empty('Не призначено'));
       continue;
     }
     const key = 'brig:' + m + ':' + n;
@@ -504,7 +504,7 @@ ROUTES.plan = () => {
     const b = brigadeOf(m, n), mem = brigadeMembers(b);
     const ws = brigWarnings(m, n, b);
     return `<div class="brcol${+n === 5 ? ' res' : ''}"><div class="row between"><b>${brName(n)}</b>${+n === 5 ? badge('резерв', 'warn') : ''}</div>
-      <p class="small mute">🚐 ${b && b.carId ? esc(carName(b.carId)) : '—'}${b && b.leaderId ? '<br>Старший: ' + esc(shortName(personName(b.leaderId))) : ''}</p>
+      <p class="small mute">${b && b.carId ? carLink(b.carId, '🚐 ' + esc(carName(b.carId))) : '🚐 —'}${b && b.leaderId ? '<br>Старший: ' + esc(shortName(personName(b.leaderId))) : ''}</p>
       <div class="pchips">${mem.length ? mem.map(id => `<span class="pchip${id === (b || {}).leaderId ? ' lead' : ''}">${esc(shortName(personName(id)))}${truthy((get('Персонал', id) || {}).isDriver) ? ' 🚐' : ''}</span>`).join('') : '<span class="small mute">склад не призначено</span>'}</div>
       ${ws.length ? `<div class="brwarn">${ws.map(([c, x]) => `<div class="${c}">${esc(x)}</div>`).join('')}</div>` : ''}
       ${lead ? `<a class="small" href="#/brigades">Змінити склад ›</a>` : ''}</div>`;

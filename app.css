@@ -474,3 +474,7 @@ td.tc-other b { color: var(--warn); }
 td.tc-man b, span.tc-man b { text-decoration: underline; text-decoration-thickness: 2px; }
 td.tc-warn { box-shadow: inset 0 -3px 0 var(--bad); }
 .tlegend .tc { display: inline-block; min-width: 26px; padding: 1px 3px; border: 1px solid var(--line); border-radius: 4px; text-align: center; }
+
+/* посилання на картку автомобіля */
+a.carlink { color: var(--pri); font-weight: 600; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+a.carlink:hover { text-decoration-style: solid; }
