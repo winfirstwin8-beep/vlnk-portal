@@ -34,7 +34,7 @@ const HUBS = {
   people: () => [['#/staff', 'Працівники'], ['#/visitors', 'Відповідальні замовника', isLead()], ['#/certs', 'Сертифікати'], ['#/vac', 'Відпустки'], ['#/tabel', isLead() ? 'Табель' : 'Мій табель'], ['#/ppe', 'ЗІЗ'], ['#/idk', 'ІДК'], ['#/hiddenstaff', 'Приховані', isLead()]],
   ohs: () => [['#/brief', 'Інструктажі'], ['#/acq', 'Ознайомлення'], ['#/docs', 'Інструкції'], ['#/nd', 'НД'], ['#/ackmatrix', 'Журнал ознайомлення']],
   equip: () => [['#/equip', 'Прилади'], ['#/kit', 'Комплектація авто'], ['#/kitnorm', 'Норми комплектації', isLead()]],
-  tech: () => [['#/cars', 'Автомобілі'], ['#/fleet', 'Норми палива й генератори', isLead()], ['#/fuel', 'Паливо'], ['#/norms', 'Норми матеріалів']],
+  tech: () => [['#/cars', 'Автомобілі'], ['#/stock', 'Склад матеріалів'], ['#/fleet', 'Норми палива й генератори', isLead()], ['#/fuel', 'Паливо'], ['#/norms', 'Норми матеріалів']],
   settings: () => [['#/settings', 'Загальні'], ['#/access', 'Доступ', isLead()], ['#/archive', 'Архів протоколів', isLead()], ['#/cf', 'Cloudflare', isLead() && isCf()], ['#/m365', 'Microsoft 365', (isLead() || isM365()) && !isCf()]]
 };
 /** Назва розділу в заголовку екрана (для розділів, зібраних з кількох колишніх екранів). */
@@ -658,6 +658,7 @@ function alerts() {
     if (ao.length) out.push({ cls: 'bad', href: '#/acq', text: `Не ознайомились у строк: ${ao.map(b => esc(b.title) + ' (' + acqStat(b).left + ')').join('; ')}` });
     if (bo.length) out.push({ cls: 'bad', href: '#/brief', text: `Інструктажі не пройдені в строк: ${bo.map(b => esc(b.title) + ' (' + briefStat(b).left + ')').join('; ')}` });
     if (typeof carAlerts === 'function') carAlerts().forEach(x => out.push(x));
+    if (typeof stockAlerts === 'function') stockAlerts().forEach(x => out.push(x));
     for (const e of all('Обладнання')) { if (!e.calibTo) continue; const v = validity(e.calibTo); if (v.cls !== 'ok') out.push({ cls: v.cls, href: '#/equip', text: `Повірка: ${esc(e.name)} ${esc(e.invNo || '')} — ${v.text}` }); }
     const req = all('Документи').filter(needAck);
     let miss = 0; staff().filter(p => p.role !== 'відвідувач').forEach(p => req.forEach(d => { if (!ackOf(d.id, p.id)) miss++; }));

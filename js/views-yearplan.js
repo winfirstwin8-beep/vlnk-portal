@@ -109,6 +109,7 @@ function ypNeedCard(list, Y, f) {
   return card('Потреба, виконання і залишок · ' + Y,
     `<div class="tw tabgrid"><table class="tab yp ypneed"><thead><tr><th class="tsticky"></th>${M.map(([, mn]) => `<th>${mn.slice(0, 3)}</th>`).join('')}<th>Рік</th></tr></thead><tbody>${body}</tbody></table></div>` +
     `<p class="small mute">Потреба — за планом: стики RT × норми для діаметра (плівка, проявник, фіксаж; людино-години — RT і VT-W на 1 стик). Виконано — зі щоденних звітів за рік (стики RT, витрачені матеріали, відпрацьовані людино-години бригад) — по всіх обʼєктах вибраної категорії і ЛВУМГ${outJ || outH ? `, з них поза річним планом: ${fmtN(outJ)} стиків RT, ${fmtN(outH)} люд-год` : ''}.${est ? ` Для ${est} обʼєктів помісячного плану немає — річний план розподілено за днями завдань бригад (або рівномірно від дати початку), позначено «≈».` : ''} Залишок = потреба − виконано (місяць — за планом цього місяця; рік — від річної потреби).</p>` +
+    (typeof stkState === 'function' && ['film', 'dev', 'fix'].some(k => stkState(k).known) ? `<p class="small"><b>На складі зараз:</b> ${[['film', 'плівка', 'дм²'], ['dev', 'проявник', 'л'], ['fix', 'фіксаж', 'л']].map(([k, n, u]) => { const st = stkState(k); return st.known ? `${n} ${fmtN3(st.bal)} ${u}` : ''; }).filter(Boolean).join(' · ')} — <a href="#/stock">склад матеріалів</a></p>` : '') +
     (noNorm.size ? `<div class="note warn">Немає норм матеріалів для діаметрів: ${[...noNorm].map(esc).join(', ')} — додайте їх у «Норми матеріалів».</div>` : ''));
 }
 
