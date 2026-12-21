@@ -167,7 +167,7 @@ export async function mailAction(env, u, b, a, origin, { getRow, canRead, genKey
   }
   if (a === 'mailfiles') {
     // документи, щойно сформовані в браузері (Табеля для замовника, списання ПММ, вимоги, документи за шаблонами)
-    if (u.role !== 'керівник') return { ok: false, error: 'Лише для керівника' };
+    if (u.role === 'відвідувач') return { ok: false, error: 'Недостатньо прав' };
     const files = arr(b.files).filter(f => f && f.key && genKeyOk(String(f.key))).slice(0, 20).map(f => ({ key: String(f.key), name: String(f.name || '') }));
     if (!files.length) return { ok: false, error: 'Немає файлів' };
     return sendMail(env, origin, { to: b.email, subject: String(b.subject || 'Документи з порталу ВЛНК+'), html: P(esc(String(b.text || 'Документи у вкладенні.'))), files, replyTo: self });

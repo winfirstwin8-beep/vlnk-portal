@@ -5,7 +5,7 @@ import { NOTIFY_SCHEMA, mailAction, mailInvite, pushAction, signedDownload } fro
    Пускає лише тих, чия адреса записана в «Персоналі» (email або корпоративна пошта); роль — з картки.
    Відповіді ті самі, що в Apps Script, тож інтерфейс порталу майже не змінюється. */
 
-const API_VER = 'cf-1.2.1';
+const API_VER = 'cf-1.2.2';
 const ROLES = ['керівник', 'працівник', 'відвідувач'];
 /** Що бачить відповідальний від замовника: обʼєкти (з телефонами замовника), завдання, склад бригад, звіти, протоколи НК. */
 const VISITOR_READ = ['Обʼєкти', 'Завдання', 'Бригади', 'Звіти', 'Протоколи', 'Персонал'];
@@ -16,7 +16,7 @@ const MAX_ROW = 1900000;           // обмеження D1 на розмір р
 const MAX_FILE = 60 * 1024 * 1024; // 60 МБ на файл
 const SESSION_DAYS = 120;
 /** Теки сховища для документів, сформованих порталом, і шаблонів документів (доступ — керівник і працівники). */
-const GEN_DIRS = ['Звіти для замовника', 'Списання ПММ', 'Вимоги на матеріали', 'Шаблони документів', 'Документи за шаблонами'];
+const GEN_DIRS = ['Звіти для замовника', 'Списання ПММ', 'Вимоги на матеріали', 'Шаблони документів', 'Документи за шаблонами', 'Сформовані документи'];
 const genKeyOk = key => typeof key === 'string' && key.length < 600 && !key.includes('..') && GEN_DIRS.some(d => key.startsWith(d + '/'));
 const NOT_YET = 'Ця дія ще не перенесена на сервер Cloudflare (формування документів і листи на сервері). Документи Excel можна сформувати в «Формування документів».';
 
@@ -402,9 +402,10 @@ async function upload(env, req, url) {
   const q = url.searchParams, a = q.get('action') || '';
   if (a === 'uploadgen') {
     // сформований документ або шаблон: тека з GEN_DIRS, назва — як дав портал
-    if (u.role !== 'керівник') return json({ ok: false, error: 'Лише для керівника' });
     const dir = String(q.get('dir') || '').split('/').map(safeName).filter(Boolean).slice(0, 4);
     if (!dir.length || !GEN_DIRS.includes(dir[0])) return json({ ok: false, error: 'Некоректна тека' });
+    // працівник може зберігати лише документи з «Формування документів» (щоб надіслати їх на пошту)
+    if (u.role === 'відвідувач' || (u.role !== 'керівник' && dir[0] !== 'Сформовані документи')) return json({ ok: false, error: 'Недостатньо прав' });
     const glen = Number(req.headers.get('Content-Length') || 0);
     if (glen > MAX_FILE) return json({ ok: false, error: 'Файл завеликий (понад 60 МБ)' });
     const gbytes = await req.arrayBuffer();

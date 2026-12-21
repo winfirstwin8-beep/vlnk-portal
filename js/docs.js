@@ -110,6 +110,26 @@ FORMS.gen = async d => {
     const file = new File([blob], name, { type: blob.type });
     const share = navigator.canShare && navigator.canShare({ files: [file] });
     out.innerHTML = card('Готово', `<p><b>${esc(name)}</b></p><div class="row gap"><button class="btn primary" id="saveDoc">Завантажити</button>${share ? '<button class="btn ghost" id="shareDoc">Надіслати (пошта, месенджер)</button>' : ''}</div>`);
+    // на пошту — через сервер порталу (Cloudflare + Brevo)
+    const canMail = MODE === 'live' && typeof isCf === 'function' && isCf();
+    if (canMail) {
+      const rec = recentEmails();
+      out.querySelector('.card').insertAdjacentHTML('beforeend', `<div class="genmail"><label class="f"><span>Надіслати на пошту</span><input id="genmailto" type="text" inputmode="email" autocomplete="off" list="genmailrec" value="${esc(rec[0] || '')}" placeholder="name@example.com"><small>Кілька адрес — через кому.</small></label><datalist id="genmailrec">${rec.map(e => `<option value="${esc(e)}">`).join('')}</datalist><button class="btn primary" id="mailDoc">✉ Надіслати на пошту</button></div>`);
+      $('#mailDoc').onclick = async () => {
+        const email = normEmails(($('#genmailto') || {}).value);
+        if (!email) return toast('Вкажіть коректний email (кілька адрес — через кому)');
+        if (!navigator.onLine) return toast('Потрібен інтернет');
+        const btn = $('#mailDoc'); btn.disabled = true; toast('Надсилаю…');
+        try {
+          const key = await cfPutGen(['Сформовані документи', ym(today())], name, new Uint8Array(buf), blob.type);
+          const r = await api({ action: 'mailfiles', email, subject: name.replace(/\.xlsx$/, ''), text: name.replace(/\.xlsx$/, '') + ' — у вкладенні.', files: [{ key, name }] }, 120000).catch(e => ({ ok: false, error: e.message }));
+          if (!r.ok) throw new Error(r.error);
+          await rememberEmail(email).catch(() => {});
+          toast('Надіслано на ' + r.to);
+        } catch (e) { toast('Не надіслано: ' + e.message); }
+        finally { btn.disabled = false; }
+      };
+    }
     $('#saveDoc').onclick = () => saveFile(name, blob).then(r => toast(r === 'declined' ? 'Збереження скасовано' : 'Файл збережено: ' + name)).catch(e => toast(e.message));
     if (share) $('#shareDoc').onclick = () => navigator.share({ files: [file], title: name }).catch(() => { });
   } catch (e) {

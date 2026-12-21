@@ -501,3 +501,4 @@ table.yp td { min-width: 46px; }
 @media (min-width: 900px) { body.widepage main { max-width: 1480px; } }
 table.ypneed tr.grp th { background: color-mix(in srgb, var(--pri) 10%, var(--card)); text-align: left; }
 table.ypneed tr.rest td, table.ypneed tr.rest th { font-weight: 700; }
+.genmail { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
