@@ -181,6 +181,22 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--pri-2); out
 .ppe-norm { display: grid; grid-template-columns: 1fr 84px; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .ppe-norm input { text-align: center; }
 .ppe-row .qty { white-space: nowrap; }
+.ppe-grp { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; margin-top: 6px; border-radius: 10px; font-size: 13.5px; line-height: 1.35; background: var(--bg); border-left: 3px solid var(--line); }
+.ppe-grp.bad { border-left-color: #c0392b; } .ppe-grp.warn { border-left-color: #c58a00; } .ppe-grp.ok { border-left-color: #2e8b57; }
+.ppe-tiles { margin: 4px 0 10px; }
+.ppe-tiles .tile { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); }
+.ppe-tiles .tile b { font-size: 22px; } .ppe-tiles .tile span { font-size: 12.5px; }
+.ppe-tiles .tile.bad b { color: #c0392b; } .ppe-tiles .tile.warn b { color: #b07b00; }
+.ppe-mx-wrap { overflow: auto; max-height: 75vh; margin: 0 -4px; }
+.ppe-mx { border-collapse: collapse; font-size: 13px; }
+.ppe-mx th, .ppe-mx td { border: 1px solid var(--line); text-align: center; padding: 3px 4px; }
+.ppe-mx th.who { position: sticky; left: 0; background: var(--card); text-align: left; white-space: nowrap; z-index: 1; font-weight: 600; }
+.ppe-mx tr:first-child th { position: sticky; top: 0; background: var(--card); z-index: 2; }
+.ppe-mx tr:first-child th.who { z-index: 3; vertical-align: bottom; }
+.ppe-mx th.it { height: 150px; width: 26px; vertical-align: bottom; font-weight: 500; }
+.ppe-mx th.it span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; display: inline-block; max-height: 145px; overflow: hidden; text-overflow: ellipsis; }
+.ppe-mx td { width: 26px; font-weight: 700; }
+.ppe-mx td.bad { background: rgba(192,57,43,.14); color: #c0392b; } .ppe-mx td.warn { background: rgba(197,138,0,.16); color: #a06f00; } .ppe-mx td.ok { color: #2e8b57; } .ppe-mx td.na { background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(127,127,127,.08) 4px 8px); }
 .upl { position: relative; overflow: hidden; }
 .upl input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .order { margin-top: 6px; }

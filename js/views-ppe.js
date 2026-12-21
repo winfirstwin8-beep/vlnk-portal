@@ -15,6 +15,37 @@ function ppeRow(x, pid) {
     ${badge(x.st.text, x.st.cls)}</div>`;
 }
 function unconfirmed(pid) { return ppeIssues(pid).filter(i => !ppeAck(i.id)); }
+/** Позиції працівника, згруповані за станом: не видавались, строк сплив, скоро заміна, в нормі. */
+function ppeGroups(list) {
+  const g = { never: [], expired: [], soon: [], ok: [] };
+  list.forEach(x => { if (x.st.cls === 'bad') (x.st.last ? g.expired : g.never).push(x); else if (x.st.cls === 'warn') g.soon.push(x); else g.ok.push(x); });
+  return g;
+}
+const ppeShort = x => esc(x.item.name) + (truthy(x.item.seasonal) && !/на трасі/.test(x.item.name) ? ' <span class="mute">(на трасі)</span>' : '');
+/** Компактний підсумок по працівнику: замість рядка «не видано» на кожну позицію — один рядок на групу. */
+function ppeSummary(list, open) {
+  const g = ppeGroups(list), out = [];
+  if (g.never.length) out.push(`<div class="ppe-grp bad"><b>${g.never.length === list.length ? 'Не видано жодної позиції з норми' : 'Не видавались'} (${g.never.length})</b>${g.never.length === list.length && !open ? '' : `<span>${g.never.map(ppeShort).join(', ')}</span>`}</div>`);
+  if (g.expired.length) out.push(`<div class="ppe-grp bad"><b>Строк сплив (${g.expired.length})</b><span>${g.expired.map(x => `${ppeShort(x)} <span class="mute">з ${uaDate(x.st.due)}</span>`).join(', ')}</span></div>`);
+  if (g.soon.length) out.push(`<div class="ppe-grp warn"><b>Скоро заміна (${g.soon.length})</b><span>${g.soon.map(x => `${ppeShort(x)} <span class="mute">до ${uaDate(x.st.due)}</span>`).join(', ')}</span></div>`);
+  if (!out.length) out.push(`<div class="ppe-grp ok"><b>Усі позиції в нормі (${g.ok.length})</b></div>`);
+  return out.join('');
+}
+/** Таблиця «працівники × позиції ЗІЗ»: один погляд на забезпечення всієї лабораторії. */
+function ppeMatrix(rows) {
+  const items = ppeItems().filter(i => rows.some(r => r.list.some(x => x.item.id === i.id)));
+  const sym = { never: ['✕', 'bad', 'не видано'], expired: ['!', 'bad', 'строк сплив'], soon: ['⏳', 'warn', 'скоро заміна'], ok: ['✓', 'ok', 'в нормі'] };
+  const kind = x => x.st.cls === 'bad' ? (x.st.last ? 'expired' : 'never') : x.st.cls === 'warn' ? 'soon' : 'ok';
+  const head = `<tr><th class="who">Працівник</th>${items.map(i => `<th class="it" title="${esc(i.name)}"><span>${esc(i.name)}</span></th>`).join('')}</tr>`;
+  const body = rows.map(({ p, list }) => `<tr><th class="who"><a href="#/ppeissue/${esc(p.id)}">${esc(shortName(p.pib))}</a></th>${items.map(i => {
+    const x = list.find(y => y.item.id === i.id);
+    if (!x) return '<td class="na"></td>';
+    const k = kind(x), [c, cls, t] = sym[k];
+    return `<td class="${cls}" title="${esc(i.name)}: ${t}${x.st.due ? ' (' + uaDate(x.st.due) + ')' : ''}">${c}</td>`;
+  }).join('')}</tr>`).join('');
+  return `<div class="ppe-mx-wrap"><table class="ppe-mx">${head}${body}</table></div>
+    <p class="small mute">✕ не видано · ! строк сплив · ⏳ скоро заміна · ✓ в нормі · порожньо — позиції немає в нормі працівника. Натисніть на прізвище, щоб видати.</p>`;
+}
 
 ROUTES.ppe = () => {
   if (isVisitor()) return denied();
@@ -28,7 +59,7 @@ ROUTES.ppe = () => {
     h += card('Мої ЗІЗ', `<p class="small">${sizesLine(get('Персонал', ME.personId))}</p><p>${ppeCounts(mine)}</p>` +
       (un.length ? `<div class="note warn">Видано, але не підтверджено отримання: ${un.map(i => esc((get('ЗІЗ', i.itemId) || {}).name || '') + ' (' + uaDate(i.date) + ')').join(', ')}
         <button class="btn primary wide" data-act="ppeconfirm">Підтверджую отримання</button></div>` : '') +
-      `<details ${mine.some(x => x.st.cls !== 'ok') ? 'open' : ''}><summary>Усі позиції (${mine.length})</summary>${mine.map(x => ppeRow(x, ME.personId)).join('')}</details>`);
+      ppeSummary(mine, true) + `<details><summary class="small">Усі позиції (${mine.length})</summary>${mine.map(x => ppeRow(x, ME.personId)).join('')}</details>`);
   }
   if (!lead && tab === 'norms') UI.ptab = 'state';
   h += seg('ptab', [['state', 'Стан'], ['need', 'Потреба'], ['log', 'Видача'], ...(lead ? [['norms', 'Норми']] : [])], UI.ptab || 'state');
@@ -36,16 +67,33 @@ ROUTES.ppe = () => {
 
   if ((UI.ptab || 'state') === 'state') {
     if (!all('ЗІЗ').length) h += empty('Каталог ЗІЗ порожній. Імпортуйте норми з таблиці або додайте позиції у вкладці «Норми».');
-    const rows = ppl.map(p => ({ p, list: ppeOf(p.id) })).filter(x => x.list.length)
-      .sort((a, b) => b.list.filter(x => x.st.cls === 'bad').length - a.list.filter(x => x.st.cls === 'bad').length);
-    h += rows.map(({ p, list }) => {
-      const bad = list.filter(x => x.st.cls !== 'ok');
+    const rank = r => { const g = ppeGroups(r.list); return g.never.length + g.expired.length ? 0 : g.soon.length ? 1 : 2; };
+    const all1 = ppl.map(p => ({ p, list: ppeOf(p.id) })).filter(x => x.list.length)
+      .sort((a, b) => rank(a) - rank(b) || String(a.p.pib).localeCompare(String(b.p.pib), 'uk'));
+    if (all1.length) {
+      // зведення по лабораторії
+      const t = { never: 0, expired: 0, soon: 0, ok: 0 }, ppl0 = { need: 0, none: 0 };
+      all1.forEach(r => { const g = ppeGroups(r.list); Object.keys(t).forEach(k => { t[k] += g[k].length; }); if (g.never.length + g.expired.length) ppl0.need++; if (g.never.length === r.list.length) ppl0.none++; });
+      const unc = all1.reduce((s, r) => s + unconfirmed(r.p.id).length, 0);
+      h += `<div class="tiles ppe-tiles">
+        <div class="tile bad"><b>${ppl0.need}</b><span>з ${all1.length} працівників потребують видачі</span></div>
+        <div class="tile bad"><b>${t.never}</b><span>позицій не видавались${ppl0.none ? ` (${ppl0.none} осіб — жодної)` : ''}</span></div>
+        <div class="tile ${t.expired ? 'bad' : ''}"><b>${t.expired}</b><span>строк носіння сплив</span></div>
+        <div class="tile ${t.soon ? 'warn' : ''}"><b>${t.soon}</b><span>скоро заміна (≤ 30 дн.)</span></div>
+        ${unc ? `<div class="tile warn"><b>${unc}</b><span>видач не підтверджено працівниками</span></div>` : ''}
+      </div>`;
+      h += `<div class="row gap wrap">${seg('pview', [['cards', 'Картки'], ['table', 'Таблиця']], UI.pview || 'cards')}${seg('pflt', [['need', 'Потребують видачі'], ['all', 'Усі']], UI.pflt || 'all')}</div>`;
+    }
+    const rows = all1.filter(r => (UI.pflt || 'all') === 'all' || rank(r) < 2);
+    if ((UI.pview || 'cards') === 'table') h += rows.length ? card('Забезпечення ЗІЗ', ppeMatrix(rows)) : empty('Немає працівників за цим фільтром');
+    else h += rows.map(({ p, list }) => {
+      const un = unconfirmed(p.id).length;
       return `<div class="item"><div class="row between"><b>${esc(p.pib)}</b>${lead ? `<a class="btn small primary" href="#/ppeissue/${esc(p.id)}">Видати</a>` : ''}</div>
-        <span class="small mute">${esc(p.posada || '')}</span><span class="small">${sizesLine(p)}</span>
-        <span>${ppeCounts(list)}${unconfirmed(p.id).length ? ' ' + badge('не підтв. ' + unconfirmed(p.id).length) : ''}</span>
-        ${bad.length ? bad.map(x => ppeRow(x, p.id)).join('') : ''}
+        <span class="small mute">${esc(p.posada || '')} · ${sizesLine(p)}</span>
+        <span>${ppeCounts(list)}${un ? ' ' + badge('не підтв. ' + un, 'warn') : ''}</span>
+        ${ppeSummary(list)}
         <details><summary class="small">Усі позиції (${list.length})</summary>${list.map(x => ppeRow(x, p.id)).join('')}</details></div>`;
-    }).join('') || (all('ЗІЗ').length ? empty('Норми видачі не задані') : '');
+    }).join('') || (all('ЗІЗ').length ? empty(all1.length ? 'Усі працівники забезпечені ЗІЗ за нормою' : 'Норми видачі не задані') : '');
   }
 
   if (UI.ptab === 'need') {
