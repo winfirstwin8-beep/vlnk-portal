@@ -96,6 +96,9 @@ ACTS.dlgclose = () => closeDlg();
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#/"]');
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  // кнопка з дією всередині посилання (напр. «Табеля для замовника» в картці завдання) — виконується дія, а не перехід за посиланням
+  const act = e.target.closest('[data-act]');
+  if (act && a.contains(act) && act !== a) return;
   const name = a.getAttribute('href').slice(2).split('/')[0];
   if (!DLG_ROUTES.includes(name)) return;
   e.preventDefault(); e.stopPropagation();
