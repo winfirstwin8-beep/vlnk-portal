@@ -266,6 +266,16 @@ async function cfPutGen(dir, name, bytes, mime) {
   return j.key;
 }
 const genLink = key => '#/gfile/' + encodeURIComponent(key);
+/** Після формування: якщо вказано email — файли листом (сервер Cloudflare, поштовий сервіс Brevo). */
+async function mailGenerated(saved, email, subject) {
+  if (!email || !(MODE === 'live' && isCf()) || !navigator.onLine) return {};
+  const files = saved.filter(f => f.key).map(f => ({ key: f.key, name: f.name }));
+  if (!files.length) return {};
+  const r = await api({ action: 'mailfiles', email, subject, text: subject + '. Файли — у вкладенні.', files }, 120000).catch(e => ({ ok: false, error: e.message }));
+  return r.ok ? { mailed: true, to: r.to } : { mailError: r.error };
+}
+/** Підсумок для повідомлення після формування документів. */
+const genDoneMsg = res => 'Документи сформовано: файли завантажено на пристрій і збережено в порталі' + (res.mailed ? ' та надіслано на ' + res.to : res.mailError ? '. Лист не надіслано: ' + res.mailError : '');
 /** Завантажити файли на пристрій (кілька — одним ZIP) і зберегти в порталі. */
 async function deliverFiles(files, dir, zipName) {
   const out = [];
@@ -317,8 +327,9 @@ async function genObjDocsLocal(docs) {
   await mk('cust_tabel', 'Табель перебування', { ...base, w: tabelW });
   await mk('cust_mach', 'Табель машин і механізмів', { ...base, cars });
   const saved = await deliverFiles(files, ['Звіти для замовника', m, o.short || 'Без обʼєкта'], 'Табеля для замовника ' + tag);
+  const ml = await mailGenerated(saved, docs.email, 'Табеля для замовника — ' + (o.short || '') + ' ' + uaDate(from) + '–' + uaDate(to));
   const row = await save('ЗвітиЗамовнику', { taskId: docs.taskId, objectId: o.id, brigade: docs.brigade, dateFrom: from, dateTo: to, workers: JSON.stringify(docs.workers.map(w => w.id)), email: docs.email || '', files: JSON.stringify(saved), authorId: ME.personId || '', sentAt: Date.now() });
-  return { ok: true, row, local: true };
+  return { ok: true, row, local: true, ...ml };
 }
 const tabPibUp = s => { const w = String(s || '').trim().split(/\s+/); return w.length ? [w[0].toUpperCase(), ...w.slice(1)].join(' ') : ''; };
 
@@ -343,8 +354,9 @@ async function genPmmLocal(pmm) {
     gensOut.push({ id: g.id, name: g.name, start: num2(g.start), end: data.end });
   }
   const saved = await deliverFiles(files, ['Списання ПММ', m, o.short || 'Без обʼєкта'], 'Списання ПММ ' + safeFile(`${o.short || ''} ${uaDate(pmm.from)}-${uaDate(pmm.to)}`));
+  const ml = await mailGenerated(saved, pmm.email, 'Списання ПММ — ' + (o.short || '') + ' ' + uaDate(pmm.from) + '–' + uaDate(pmm.to));
   const row = await save('СписанняПММ', { taskId: pmm.taskId, objectId: o.id, dateFrom: pmm.from, dateTo: pmm.to, gens: JSON.stringify(gensOut), email: pmm.email || '', files: JSON.stringify(saved), authorId: ME.personId || '', sentAt: Date.now() });
-  return { ok: true, row, local: true };
+  return { ok: true, row, local: true, ...ml };
 }
 
 // ───────── Списання матеріалів ─────────
@@ -361,8 +373,9 @@ async function genMatLocal(mat) {
   const f = await tplBytes('mat_film'); files.push({ name: 'Вимога рентгенплівка ' + tag + '.' + f.ext, bytes: await fillTemplate(f.buf, f.ext, data), mime: mimeOfExt(f.ext) });
   if (num(mat.dev) > 0 || num(mat.fix) > 0) { const c = await tplBytes('mat_chem'); files.push({ name: 'Вимога реактиви ' + tag + '.' + c.ext, bytes: await fillTemplate(c.buf, c.ext, data), mime: mimeOfExt(c.ext) }); }
   const saved = await deliverFiles(files, ['Вимоги на матеріали', m, o.short || 'Без обʼєкта'], 'Вимоги на матеріали ' + tag);
+  const ml = await mailGenerated(saved, mat.email, 'Вимоги на матеріали — ' + (o.short || '') + ' ' + uaDate(mat.from) + '–' + uaDate(mat.to));
   const row = await save('ВимогиМатеріалів', { taskId: mat.taskId, objectId: o.id, dateFrom: mat.from, dateTo: mat.to, film: mat.film, dev: mat.dev, fix: mat.fix, email: mat.email || '', files: JSON.stringify(saved), authorId: ME.personId || '', sentAt: Date.now() });
-  return { ok: true, row, local: true };
+  return { ok: true, row, local: true, ...ml };
 }
 
 /** Виклик із cfApi: документи формуються в браузері, бо сервера Apps Script на Cloudflare немає. */
@@ -378,7 +391,7 @@ async function genLocal(action, body) {
 const docsLocal = () => typeof isCf === 'function' && isCf();
 /** Пояснення під кнопкою формування: де будуть файли. */
 const docsWhere = (folder, from) => docsLocal()
-  ? `Файли завантажаться на цей пристрій і збережуться в порталі (тека «${esc(folder)} / ${esc(String(from).slice(0, 7))}»), посилання на них зʼявляться тут. Листом не надсилаються. Шаблони можна змінити: <a href="#/templates">Налаштування → Шаблони документів</a>.`
+  ? `Файли завантажаться на цей пристрій і збережуться в порталі (тека «${esc(folder)} / ${esc(String(from).slice(0, 7))}»), посилання на них зʼявляться тут. Якщо вказати email — файли прийдуть і листом. Шаблони можна змінити: <a href="#/templates">Налаштування → Шаблони документів</a>.`
   : `Файли збережуться на Google Диску в папці «${esc(folder)} / ${esc(String(from).slice(0, 7))}» і прийдуть листом на вказаний email.`;
 
 // ───────── відкрити збережений файл ─────────

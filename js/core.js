@@ -4,12 +4,13 @@ const APP_NAME = (window.VLNK_CONFIG && window.VLNK_CONFIG.appName) || 'Порт
 if (document.title !== APP_NAME) document.title = APP_NAME;
 'use strict';
 
-const VER = '1.9.48';
+const VER = '1.9.49';
 /** Мінімальна версія серверного коду (Code.gs), з якою працює цей застосунок. */
 const NEED_API = '1.9.0';
 const CORP_RE = /@([a-z0-9-]+\.)*tsoua\.com$/i; // корпоративні адреси
 /** Що нового — показується один раз після оновлення (коротко, для працівників). */
 const CHANGES = {
+  '1.9.49': ['Листи з порталу на Cloudflare: документи для замовника, списання, накази, протоколи, сертифікати, документи обладнання й запрошення надсилаються на email (Налаштування → «Пошта», сервіс Brevo)', 'Push-сповіщення на телефон працюють на Порталі ВЛНК+ без окремого сервера: Сповіщення → «Увімкнути» на кожному телефоні'],
   '1.9.48': ['Завдання: кнопки «Табеля для замовника», «Списання ПММ», «Списання матеріалів» у списку завдань відкривають формування документів (раніше відкривали картку завдання)'],
   '1.9.47': ['Кнопки «Табеля для замовника», «Списання ПММ», «Списання матеріалів» працюють на Порталі ВЛНК+: документи формуються за шаблонами прямо в браузері, завантажуються на пристрій і зберігаються в порталі', 'Налаштування → «Шаблони документів»: стандартні шаблони можна завантажити, змінити в Word/Excel і замінити; можна додати власні шаблони актів і протоколів і формувати їх за даними завдання'],
   '1.9.46': ['Налаштування → «Перенесення на Microsoft 365»: пакет для сайту SharePoint (списки Excel, файли, резервна копія)'],
@@ -601,11 +602,20 @@ async function notifFlush() {
 
 // ───────── push-сповіщення на телефон (окремий сервер Push.gs; працюють і коли портал закрито) ─────────
 const PUSH_T = ['Завдання', 'Новини', 'Протоколи'];
-const pushApi = () => ((typeof isM365 === 'function' && isM365()) || (typeof isCf === 'function' && isCf())) ? '' : String(setting('pushApi', '') || LS.get('pushApi') || CFG.pushApi || '').trim();
+const pushIsCf = () => typeof isCf === 'function' && isCf();
+const pushApi = () => pushIsCf() ? cfUrl('api/push') : (typeof isM365 === 'function' && isM365()) ? '' : String(setting('pushApi', '') || LS.get('pushApi') || CFG.pushApi || '').trim();
 const pushOn = () => LS.get('pushOn') === '1';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 async function pushCall(body, timeoutMs = 60000) {
   const url = pushApi();
+  if (pushIsCf()) {
+    // вбудований сервер сповіщень на Cloudflare
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      const r = await fetch(url, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (LS.get('token') || '') }, body: JSON.stringify(body) });
+      return await r.json().catch(() => ({ ok: false, error: 'Сервер повернув помилку ' + r.status }));
+    } finally { clearTimeout(tm); }
+  }
   if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) throw new Error('Сервер сповіщень не налаштовано');
   const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -619,7 +629,7 @@ async function pushCfgToSW(clear) {
   try {
     const c = await caches.open('vlnk-push'), key = new URL('push-cfg', location.href).href;
     if (clear) return void await c.delete(key);
-    await c.put(key, new Response(JSON.stringify({ api: pushApi(), token: LS.get('token') }), { headers: { 'Content-Type': 'application/json' } }));
+    await c.put(key, new Response(JSON.stringify({ api: pushApi(), token: LS.get('token'), cf: pushIsCf() }), { headers: { 'Content-Type': 'application/json' } }));
   } catch (e) { console.warn('push cfg', e); }
 }
 async function pushSubscribe() {

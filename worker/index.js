@@ -1,10 +1,11 @@
+import { NOTIFY_SCHEMA, mailAction, mailInvite, pushAction, signedDownload } from './notify.js';
 /* Портал ВЛНК — сервер на Cloudflare Workers.
    Дані — у базі D1 (таблиця rows: один рядок порталу = один запис JSON), файли — у сховищі R2.
    Вхід: працівники — через Google (Gmail), відповідальні від замовника — через Microsoft 365 (@tsoua.com).
    Пускає лише тих, чия адреса записана в «Персоналі» (email або корпоративна пошта); роль — з картки.
    Відповіді ті самі, що в Apps Script, тож інтерфейс порталу майже не змінюється. */
 
-const API_VER = 'cf-1.1.0';
+const API_VER = 'cf-1.2.0';
 const ROLES = ['керівник', 'працівник', 'відвідувач'];
 /** Що бачить відповідальний від замовника: обʼєкти (з телефонами замовника), завдання, склад бригад, звіти, протоколи НК. */
 const VISITOR_READ = ['Обʼєкти', 'Завдання', 'Бригади', 'Звіти', 'Протоколи', 'Персонал'];
@@ -38,7 +39,7 @@ const okId = id => (typeof id === 'string' || typeof id === 'number') && String(
 let READY = false;
 async function ensure(env) {
   if (READY) return;
-  await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s)));
+  await env.DB.batch(SCHEMA.concat(NOTIFY_SCHEMA).map(s => env.DB.prepare(s)));
   READY = true;
 }
 
@@ -57,13 +58,21 @@ export default {
         return json({ ok: true, apiVer: API_VER, googleClientId: env.GOOGLE_CLIENT_ID || '', msTenant: env.MS_TENANT || '', msClientId: env.MS_CLIENT_ID || '' });
       }
       if (url.pathname === '/api/file' && req.method === 'GET') return await getFile(env, req, url);
+      if (url.pathname === '/api/dl' && req.method === 'GET') return await signedDownload(env, url); // посилання з листа (підписане, діє 7 днів)
+      if (url.pathname === '/api/push' && req.method === 'POST') {
+        let pb; try { pb = JSON.parse(await req.text()); } catch (e) { return json({ ok: false, error: 'Некоректний запит' }, 400); }
+        if (pb && pb.action === 'info') return json(await pushAction(env, {}, pb, url.origin));
+        const pu = await auth(env, bearer(req) || (pb && pb.token));
+        if (!pu) return json({ ok: false, error: 'AUTH' }, 401);
+        return json(await pushAction(env, pu, pb || {}, url.origin));
+      }
       if (url.pathname === '/api/upload' && (req.method === 'PUT' || req.method === 'POST')) return await upload(env, req, url);
       if (url.pathname === '/api' && req.method === 'POST') {
         const len = Number(req.headers.get('Content-Length') || 0);
         if (len > 20 * 1024 * 1024) return json({ ok: false, error: 'Запит завеликий' }, 413);
         let body;
         try { body = JSON.parse(await req.text()); } catch (e) { return json({ ok: false, error: 'Некоректний запит' }, 400); }
-        const res = await action(env, body || {});
+        const res = await action(env, body || {}, url.origin);
         if (res instanceof RawJson) return new Response(res.s, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
         return json(res);
       }
@@ -76,14 +85,15 @@ export default {
 };
 
 // ───────── дії API ─────────
-async function action(env, b) {
+async function action(env, b, origin) {
   const a = String(b.action || '');
   if (a === 'login') return login(env, b);
   const u = await auth(env, b.token);
   if (!u) return { ok: false, error: 'AUTH' };
   if (a === 'sync') return sync(env, u, b);
   if (a === 'logout') { await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(String(b.token)).run(); return { ok: true }; }
-  if (a === 'invite') return invite(env, u, b);
+  if (a === 'invite') return invite(env, u, b, origin);
+  if (/^mail/.test(a) || a === 'resenddocs') return mailAction(env, u, b, a, origin, { getRow, canRead: t => u.role !== 'відвідувач' || VISITOR_READ.includes(t), genKeyOk, arr, uaDate });
   if (a === 'import') return importRows(env, u, b);
   if (a === 'whoami') return { ok: true, user: pubUser(u), apiVer: API_VER };
   if (a === 'requestcode') return { ok: false, error: 'Вхід за кодом на пошту замінено входом через Google або Microsoft' };
@@ -291,7 +301,7 @@ async function accessInfo(env) {
 }
 
 /** Запрошення: керівник вказує адресу для входу (листи не надсилаються — людина просто входить через Google чи Microsoft). */
-async function invite(env, u, b) {
+async function invite(env, u, b, origin) {
   if (u.role !== 'керівник') return { ok: false, error: 'Лише для керівника' };
   const p = await getRow(env, 'Персонал', b.personId);
   if (!p) return { ok: false, error: 'Людину не знайдено' };
@@ -301,7 +311,9 @@ async function invite(env, u, b) {
   if (other && other.id !== p.id) return { ok: false, error: 'Цей email уже вказано в іншої людини' };
   const row = { ...p, email, invitedAt: Date.now(), invitedBy: u.name, updatedAt: Date.now(), updatedBy: u.email };
   await upsert(env, 'Персонал', row).run();
-  return { ok: true, row, mailed: false, access: await accessInfo(env) };
+  let mailed = false, mailError = '';
+  if (b.send) { const m = await mailInvite(env, origin, u, row, email); mailed = !!m.ok; if (!m.ok) mailError = m.error; }
+  return { ok: true, row, mailed, mailError, access: await accessInfo(env) };
 }
 
 /** Перенесення рядків з Google-порталу (лише керівник). */

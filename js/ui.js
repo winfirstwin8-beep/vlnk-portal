@@ -35,7 +35,7 @@ const HUBS = {
   ohs: () => [['#/brief', 'Інструктажі'], ['#/acq', 'Ознайомлення'], ['#/docs', 'Інструкції'], ['#/nd', 'НД'], ['#/ackmatrix', 'Журнал ознайомлення']],
   equip: () => [['#/equip', 'Прилади'], ['#/kit', 'Комплектація авто'], ['#/kitnorm', 'Норми комплектації', isLead()]],
   tech: () => [['#/cars', 'Автомобілі'], ['#/stock', 'Склад матеріалів'], ['#/fleet', 'Норми палива й генератори', isLead()], ['#/fuel', 'Паливо'], ['#/norms', 'Норми матеріалів']],
-  settings: () => [['#/settings', 'Загальні'], ['#/access', 'Доступ', isLead()], ['#/archive', 'Архів протоколів', isLead()], ['#/cf', 'Cloudflare', isLead() && isCf()], ['#/templates', 'Шаблони документів', isLead() && isCf()], ['#/msexport', 'Перенесення на Microsoft 365', isLead() && isCf()], ['#/m365', 'Microsoft 365', (isLead() || isM365()) && !isCf()]]
+  settings: () => [['#/settings', 'Загальні'], ['#/access', 'Доступ', isLead()], ['#/archive', 'Архів протоколів', isLead()], ['#/cf', 'Cloudflare', isLead() && isCf()], ['#/templates', 'Шаблони документів', isLead() && isCf()], ['#/mailcfg', 'Пошта (листи з порталу)', isLead() && isCf()], ['#/msexport', 'Перенесення на Microsoft 365', isLead() && isCf()], ['#/m365', 'Microsoft 365', (isLead() || isM365()) && !isCf()]]
 };
 /** Назва розділу в заголовку екрана (для розділів, зібраних з кількох колишніх екранів). */
 const HUB_TITLE = { people: 'Люди', ohs: 'Охорона праці й документи', equip: 'Обладнання', tech: 'Техніка й матеріали', plan: 'Планування' };
@@ -43,7 +43,7 @@ const HUB_OF = { protocols: 'proto', protomon: 'proto', plan: 'plan', yearplan: 
   staff: 'people', visitors: 'people', hiddenstaff: 'people', certs: 'people', vac: 'people', tabel: 'people', ppe: 'people', idk: 'people',
   brief: 'ohs', acq: 'ohs', docs: 'ohs', nd: 'ohs', ackmatrix: 'ohs',
   equip: 'equip', kit: 'equip', kitnorm: 'equip', fleet: 'tech', cars: 'tech', fuel: 'tech', norms: 'tech',
-  settings: 'settings', notifs: 'settings', access: 'settings', m365: 'settings', msexport: 'settings', templates: 'settings' };
+  settings: 'settings', notifs: 'settings', access: 'settings', m365: 'settings', msexport: 'settings', templates: 'settings', mailcfg: 'settings' };
 function hubFor(r) {
   const k = HUB_OF[r.name];
   if (!k || (r.name === 'protocols' && r.args[0]) || isVisitor() && k !== 'proto' && k !== 'settings') return null;
@@ -767,7 +767,8 @@ function pushCard() {
   else { st = '<span class="mute">вимкнено на цьому пристрої</span>'; btns = '<button type="button" class="btn small primary" data-act="pushon">📲 Увімкнути</button>'; }
   let h = `<div class="f"><span>Стан</span><div class="small">${st}</div><div class="row gap wrap">${btns}</div></div>
     <p class="small mute">Як у месенджерах: телефон покаже сповіщення про нові й змінені завдання, новини та PDF-матеріали, навіть коли портал закрито. Увімкніть на кожному телефоні окремо.</p>`;
-  if (isLead() && MODE === 'live') {
+  if (isLead() && MODE === 'live' && pushIsCf()) h += `<p class="small mute">Сервер сповіщень — вбудований у портал (Cloudflare), налаштовувати нічого не потрібно. Кожен працівник вмикає сповіщення на своєму телефоні кнопкою «Увімкнути».</p>`;
+  if (isLead() && MODE === 'live' && !pushIsCf()) {
     h += `<details class="pushadm"${url ? '' : ' open'}><summary class="small"><b>⚙️ Сервер сповіщень (керівник)</b> — ${url ? '<span class="ok">підключено</span>' : '<span class="warn">не підключено</span>'}</summary>
       <ol class="small">
         <li>Відкрийте <b>script.google.com</b> → «Новий проєкт», вставте вміст файлу <b>Push.gs</b> (замість усього тексту) і збережіть.</li>

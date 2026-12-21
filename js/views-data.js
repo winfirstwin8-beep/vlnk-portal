@@ -927,7 +927,7 @@ FORMS.invite = async (d, id) => {
   await applyLocal('Персонал', r.row);
   if (r.access) { DB.access = r.access; LS.set('access', JSON.stringify(r.access)); }
   delete UI.draft['invite:' + id]; UI.dirty = false;
-  await ask(`${r.mailed ? 'Запрошення надіслано на ' + email : 'Збережено'}.\n\nEmail для входу: ${email}\nВхід — за кодом, що приходить на цю пошту.`, 'Гаразд', 'Закрити');
+  await ask(`${r.mailed ? 'Запрошення надіслано на ' + email : 'Збережено'}.${r.mailError ? '\n\nЛист не надіслано: ' + r.mailError : ''}\n\nEmail для входу: ${email}\n${isCf() ? 'Вхід — кнопкою «Увійти через Google» (або Microsoft для корпоративної адреси) з цією адресою.' : 'Вхід — за кодом, що приходить на цю пошту.'}`, 'Гаразд', 'Закрити');
   go('#/access');
 };
 

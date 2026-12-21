@@ -820,7 +820,7 @@ FORMS.objdocs = async (d, id) => {
   await applyLocal('ЗвітиЗамовнику', res.row);
   for (const r of res.tabNos || []) { const p = get('Персонал', r.id); if (p) await applyLocal('Персонал', { ...p, tabNo: r.tabNo }); }
   delete UI.draft['objdocs']; UI.dirty = false;
-  savedMsg(res.local ? 'Документи сформовано: файли завантажено на пристрій і збережено в порталі' : 'Звіти сформовано й надіслано на ' + email); history.back();
+  savedMsg(res.local ? genDoneMsg(res) : 'Звіти сформовано й надіслано на ' + email); history.back();
 };
 // ═════════ EMAIL ДЛЯ НАДСИЛАННЯ ДОКУМЕНТІВ ═════════
 /** «a@x.ua; b@y.ua» → «a@x.ua, b@y.ua»; порожньо, якщо хоч одна адреса некоректна. */
@@ -1002,7 +1002,7 @@ FORMS.matreq = async (d, id) => {
   if (!res.ok) return toast('Не вдалося сформувати: ' + (res.error === 'Невідома дія' ? 'оновіть серверну частину порталу' : res.error));
   await applyLocal('ВимогиМатеріалів', res.row);
   delete UI.draft['matreq']; UI.dirty = false;
-  savedMsg(res.local ? 'Документи сформовано: файли завантажено на пристрій і збережено в порталі' : 'Вимоги сформовано й надіслано на ' + email); history.back();
+  savedMsg(res.local ? genDoneMsg(res) : 'Вимоги сформовано й надіслано на ' + email); history.back();
 };
 // ═════════ СПИСАННЯ ПММ ЕЛЕКТРОСТАНЦІЇ ═════════
 /** «Кушнір Сергій Миколайович» → «Сергій КУШНІР». */
@@ -1124,7 +1124,7 @@ FORMS.pmm = async (d, id) => {
   if (!res.ok) return toast('Не вдалося сформувати: ' + (res.error === 'Невідома дія' ? 'оновіть серверну частину порталу' : res.error));
   await applyLocal('СписанняПММ', res.row);
   delete UI.draft['pmm']; UI.dirty = false;
-  savedMsg(res.local ? 'Документи сформовано: файли завантажено на пристрій і збережено в порталі' : 'Списання ПММ сформовано й надіслано на ' + email); history.back();
+  savedMsg(res.local ? genDoneMsg(res) : 'Списання ПММ сформовано й надіслано на ' + email); history.back();
 };
 // ── формування СЗ і відомості проживання на період вахти
 function shiftData(n, from, to) {
