@@ -17,9 +17,9 @@ const TPL_STD = [
   { code: 'cust_report', group: 'Табеля для замовника', title: 'Звіт про виконання завдання з пересувним характером робіт', ext: 'xlsx',
     fields: 'year, orderNo, orderDate, from, to, customer, objectShort, objectName, payTotal; список w: n, tabNo, pib, posada, rank, from, to, days, pay, bonus' },
   { code: 'cust_tabel', group: 'Табеля для замовника', title: 'Табель перебування працівників', ext: 'xlsx',
-    fields: 'objectName, month, from, to, soOrder, soSubOrder, customerSign, h29, h30, h31; список w: n, tabNo, pib, posadaFull, d1…d31 (Д / ПС), days' },
+    fields: 'objectName, month, from, to, soOrder, soSubOrder, customerSign, h29, h30, h31; список w: n, tabNo, pib, posadaFull, d1…d31 (години: 1, 15, 16 і останнє число місяця — 8, решта — 11), days, hours' },
   { code: 'cust_mach', group: 'Табеля для замовника', title: 'Реєстр машин і механізмів', ext: 'xlsx',
-    fields: 'objectName, month, from, to, soOrder, soSubOrder, customerSign, h29, h30, h31; список cars: n, kind, name, plate, sapNo, d1…d31 (П / години), total' },
+    fields: 'objectName, month, from, to, soOrder, soSubOrder, customerSign, h29, h30, h31; список cars: n, kind, name, plate, sapNo, d1…d31 (Н — на обʼєкті, П — перебазування), total (машино-години)' },
   { code: 'pmm_act', group: 'Списання ПММ', title: 'Акт на списання ПММ', ext: 'docx',
     fields: 'docNo, docDateWords, genName, invNo, objectName, soOrder, soSubOrder, from, to, fuel, usedText, usedWords, mvo, leader' },
   { code: 'pmm_sheet', group: 'Списання ПММ', title: 'Відомість використання ПММ електростанції', ext: 'xlsx',
@@ -293,6 +293,8 @@ const tplCustomer = o => [o.lvumg, o.contact ? `(${[o.contactPos, o.contact].fil
 
 // ───────── Табеля для замовника ─────────
 function monthDays(m) { return Number(monthEnd(m).slice(8)); }
+/** Години в табелі перебування: 1, 15, 16 і останнє число місяця — 8 (дні заїзду/виїзду півмісяця), інші — 11. */
+const tabHours = d => { const n = Number(d.slice(8)); return [1, 15, 16, monthDays(d.slice(0, 7))].includes(n) ? 8 : 11; };
 async function genObjDocsLocal(docs) {
   const o = docs.object || {}, from = docs.from, to = docs.to, m = from.slice(0, 7);
   const all1 = []; for (let d = from; d <= to; d = addDays(d, 1)) all1.push(d);
@@ -309,15 +311,17 @@ async function genObjDocsLocal(docs) {
     const rank = String(p.rank || '').trim() || ((String(w.posada || '').match(/(\d)\s*р(\.|озр)/) || [])[1] || '');
     const pos = String(w.posada || '').replace(/,?\s*\d\s*розряд.*/, '').trim();
     const tabNo = /^\d+$/.test(String(w.tabNo || '')) ? Number(w.tabNo) : (w.tabNo || '');
-    const marks = {}; inM.forEach(d => { marks['d' + Number(d.slice(8))] = travel(d) ? 'Д' : 'ПС'; });
+    // табель перебування — у годинах: бригада працює півмісяцями (1–15 і 16–кінець), тож 1, 15, 16 і останнє число місяця — 8 год, решта днів — 11 год
+    const marks = {}; inM.forEach(d => { marks['d' + Number(d.slice(8))] = tabHours(d); });
     return { n: i + 1, tabNo, pib: tabPibUp(w.pib), posada: pos, rank: rank ? Number(rank) : '', posadaFull: pos + (rank ? ' ' + rank + ' розряд' : ''),
       from: uaDate(from), to: uaDate(to), days: all1.length, pay: docs.rate ? num(docs.rate) * all1.length : '', bonus: '', ...marks, daysM: inM.length };
   });
-  const tabelW = ws.map(w => ({ ...w, days: w.daysM }));
+  const tabelW = ws.map(w => ({ ...w, days: w.daysM, hours: inM.reduce((h, d) => h + tabHours(d), 0) }));
   const car = docs.car;
   const cars = car ? [(() => {
     const c = { n: 1, kind: 'Автомобіль', name: car.name || '', plate: car.plate || '', sapNo: /^\d+$/.test(String(car.sapNo || '')) ? Number(car.sapNo) : (car.sapNo || '') };
-    let tot = 0; inM.forEach(d => { if (travel(d)) c['d' + Number(d.slice(8))] = 'П'; else { c['d' + Number(d.slice(8))] = num(docs.hours); tot += num(docs.hours); } });
+    // реєстр машин: дні на обʼєкті — «Н» (в наявності), дні перебазування — «П»; машино-години — у підсумку
+    let tot = 0; inM.forEach(d => { if (travel(d)) c['d' + Number(d.slice(8))] = 'П'; else { c['d' + Number(d.slice(8))] = 'Н'; tot += num(docs.hours); } });
     c.total = tot; return c;
   })()] : [];
   const tag = `${o.short || ''} ${uaDate(from)}-${uaDate(to)}`;
