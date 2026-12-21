@@ -23,7 +23,7 @@ const TPL_STD = [
   { code: 'pmm_act', group: 'Списання ПММ', title: 'Акт на списання ПММ', ext: 'docx',
     fields: 'docNo, docDateWords, genName, invNo, objectName, soOrder, soSubOrder, from, to, fuel, usedText, usedWords, mvo, leader' },
   { code: 'pmm_sheet', group: 'Списання ПММ', title: 'Відомість використання ПММ електростанції', ext: 'xlsx',
-    fields: 'year, docNo, docDateWords, genName, invNo, norm, orderNo, orderDate, fuel, hoursTotal, start, used, refuel, end; списки ref (заправка): n, date, liters, oil, person; use (витрати): n, date, place, hours, liters, oil, person' },
+    fields: 'year, docNo, docDateWords, genName, invNo, norm, orderNo, orderDate, fuel, hoursTotal, start, used, refuel, end, customerResp (відповідальний від замовника), mvo, leader; списки ref (заправка): n, date, liters, oil, person; use (витрати): n, date, place, hours, liters, oil, person' },
   { code: 'mat_film', group: 'Списання матеріалів', title: 'Вимога на рентгенплівку', ext: 'docx',
     fields: 'docDateWords, recipient, recipientPos, recipientName, recipientGen, objectName, film, icpToro' },
   { code: 'mat_chem', group: 'Списання матеріалів', title: 'Вимога на реактиви (проявник, фіксаж)', ext: 'docx',
@@ -343,7 +343,7 @@ async function genPmmLocal(pmm) {
       year: pmm.docDate.slice(0, 4), docNo: uaDate(pmm.docDate).slice(0, 5), docDateWords: xDateWordsUA(pmm.docDate), genName: g.name || '', invNo: g.invNo || '',
       norm: g.normText || '', orderNo: pmm.orderNo || '___', orderDate: pmm.orderDate ? uaDate(pmm.orderDate) : '______________', fuel: g.fuel || 'ДП',
       objectName: o.name || o.short || '', objectShort: o.short || '', soOrder: o.soOrder || '__________', soSubOrder: o.soSubOrder || '__________',
-      from: uaDate(pmm.from), to: uaDate(pmm.to), usedText: tplComma1(used), usedWords: litersWords(used), mvo: pmm.mvo || '', leader: pmm.leader || '',
+      from: uaDate(pmm.from), to: uaDate(pmm.to), usedText: tplComma1(used), usedWords: litersWords(used), mvo: pmm.mvo || '', customerResp: pmm.mvo || '', leader: pmm.leader || '',
       hoursTotal: hours, start: num2(g.start), used, refuel, end: Math.abs(end) < 0.005 ? 0 : end,
       ref: arr(g.refuels).map((r, i) => ({ n: i + 1, date: uaDate(r.date), liters: num2(r.liters), oil: '', person: pmm.leaderShort || '' })),
       use: arr(g.rows).map((r, i) => ({ n: i + 1, date: uaDate(r.date), place: o.short || '', hours: num2(r.hours), liters: num2(r.used), oil: '', person: pmm.leaderShort || '' }))
