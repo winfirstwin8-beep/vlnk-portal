@@ -139,6 +139,7 @@ async function fillXlsx(buf, data) {
       if (n - 1 > free) xlInsertRows(ws, r + 1 + free, n - 1 - free, r);
       for (let i = 0; i < n; i++) {
         const tr = ws.getRow(r + i);
+        tr.hidden = false; // рядок-зразок у шаблоні міг бути прихований — рядки з даними завжди видимі
         tcells.forEach(c => {
           const cell = tr.getCell(c.col);
           if (i > 0) cell.style = JSON.parse(JSON.stringify(c.style || {}));
