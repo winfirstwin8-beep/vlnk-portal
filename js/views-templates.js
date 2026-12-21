@@ -237,6 +237,11 @@ const tplStd = code => TPL_STD.find(s => s.code === code);
 /** Власний (завантажений) шаблон для стандартного коду, якщо є. */
 const tplOwn = code => all(TPL_T).filter(r => r.code === code && r.fileKey).sort((a, b) => num(b.updatedAt) - num(a.updatedAt))[0] || null;
 async function cfKeyFetch(key) {
+  if (typeof isGs === 'function' && isGs()) {
+    const j = await gsPost({ action: 'getfile', key }, 300000);
+    if (!j.ok) throw new Error(j.error || 'файл не завантажився');
+    return { buf: b64ToBytes(j.data).buffer, name: j.name || key.split('/').pop(), mime: j.mime || '' };
+  }
   const r = await fetch(cfUrl('api/file?' + new URLSearchParams({ key })), { headers: { Authorization: 'Bearer ' + (LS.get('token') || '') }, cache: 'no-store' });
   if (!r.ok || /json/.test(r.headers.get('Content-Type') || '')) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'файл не завантажився (' + r.status + ')'); }
   return { buf: await r.arrayBuffer(), name: decodeURIComponent(r.headers.get('X-File-Name') || key.split('/').pop()), mime: r.headers.get('Content-Type') || '' };
@@ -259,6 +264,11 @@ async function tplBytes(code) {
 // ───────── збереження сформованих файлів ─────────
 /** Файл у сховище порталу (R2) у теку dir; повертає ключ. */
 async function cfPutGen(dir, name, bytes, mime) {
+  if (typeof isGs === 'function' && isGs()) {
+    const j = await gsPost({ action: 'uploadgen', dir: dir.join('/'), name, mime, data: bytesToB64(bytes) }, 300000);
+    if (!j.ok) throw new Error(j.error);
+    return j.key;
+  }
   const r = await fetch(cfUrl('api/upload?' + new URLSearchParams({ action: 'uploadgen', dir: dir.join('/'), name, mime })), {
     method: 'PUT', headers: { Authorization: 'Bearer ' + (LS.get('token') || ''), 'Content-Type': mime || 'application/octet-stream' }, body: bytes
   });

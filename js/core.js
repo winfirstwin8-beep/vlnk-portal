@@ -4,12 +4,13 @@ const APP_NAME = (window.VLNK_CONFIG && window.VLNK_CONFIG.appName) || 'Порт
 if (document.title !== APP_NAME) document.title = APP_NAME;
 'use strict';
 
-const VER = '1.9.55';
+const VER = '1.9.56';
 /** Мінімальна версія серверного коду (Code.gs), з якою працює цей застосунок. */
 const NEED_API = '1.9.0';
 const CORP_RE = /@([a-z0-9-]+\.)*tsoua\.com$/i; // корпоративні адреси
 /** Що нового — показується один раз після оновлення (коротко, для працівників). */
 const CHANGES = {
+  '1.9.56': ['Налаштування → «Перенесення в НК ВЛНК»: копіювання всіх даних і файлів на новий портал НК ВЛНК'],
   '1.9.55': ['Табель машин і механізмів: рядок з автомобілем (№ з/п, назва, марка, держ. номер, інв. номер) більше не прихований'],
   '1.9.54': ['Табеля для замовника, списання ПММ і матеріалів: окремі кнопки «⬇ Сформувати й завантажити» (лише на пристрій) і «✉ Сформувати й надіслати» (лише на пошту); копія завжди зберігається в порталі'],
   '1.9.53': ['Табеля для замовника: табель перебування — у годинах (1, 15, 16 і останнє число місяця — 8 год, решта днів — 11 год); реєстр машин — «Н» у дні на обʼєкті, «П» — дні перебазування'],
@@ -609,11 +610,15 @@ async function notifFlush() {
 // ───────── push-сповіщення на телефон (окремий сервер Push.gs; працюють і коли портал закрито) ─────────
 const PUSH_T = ['Завдання', 'Новини', 'Протоколи'];
 const pushIsCf = () => typeof isCf === 'function' && isCf();
-const pushApi = () => pushIsCf() ? cfUrl('api/push') : (typeof isM365 === 'function' && isM365()) ? '' : String(setting('pushApi', '') || LS.get('pushApi') || CFG.pushApi || '').trim();
+const pushApi = () => pushIsCf() ? (typeof isGs === 'function' && isGs() ? CFG.gsApi : cfUrl('api/push')) : (typeof isM365 === 'function' && isM365()) ? '' : String(setting('pushApi', '') || LS.get('pushApi') || CFG.pushApi || '').trim();
 const pushOn = () => LS.get('pushOn') === '1';
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 async function pushCall(body, timeoutMs = 60000) {
   const url = pushApi();
+  if (pushIsCf() && typeof isGs === 'function' && isGs()) {
+    const { action, ...rest } = body;
+    return gsPost({ action: 'push', op: action, ...rest }, timeoutMs);
+  }
   if (pushIsCf()) {
     // вбудований сервер сповіщень на Cloudflare
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), timeoutMs);
@@ -635,7 +640,7 @@ async function pushCfgToSW(clear) {
   try {
     const c = await caches.open('vlnk-push'), key = new URL('push-cfg', location.href).href;
     if (clear) return void await c.delete(key);
-    await c.put(key, new Response(JSON.stringify({ api: pushApi(), token: LS.get('token'), cf: pushIsCf() }), { headers: { 'Content-Type': 'application/json' } }));
+    await c.put(key, new Response(JSON.stringify({ api: pushApi(), token: LS.get('token'), cf: pushIsCf() && !(typeof isGs === 'function' && isGs()), gs: typeof isGs === 'function' && isGs() }), { headers: { 'Content-Type': 'application/json' } }));
   } catch (e) { console.warn('push cfg', e); }
 }
 async function pushSubscribe() {
@@ -643,6 +648,13 @@ async function pushSubscribe() {
   if (!pushSupported()) throw new Error('Цей браузер не підтримує сповіщення. На iPhone — встановіть портал на головний екран (Поділитися → «На початковий екран») і відкрийте з іконки');
   const info = await pushCall({ action: 'info' });
   if (!info.ok) throw new Error(info.error || 'Сервер сповіщень недоступний');
+  if (!info.key && isLead() && typeof isGs === 'function' && isGs()) {
+    // перший раз: ключі сервера сповіщень створюються автоматично (закритий ключ — лише на сервері)
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    const sv = await pushCall({ action: 'setvapid', jwk: { kty: jwk.kty, crv: jwk.crv, d: jwk.d, x: jwk.x, y: jwk.y } });
+    if (sv.ok) info.key = sv.key; else if (sv.key) info.key = sv.key;
+  }
   if (!info.key) throw new Error('Керівник ще не створив ключі сервера сповіщень');
   let perm = Notification.permission;
   if (perm === 'default') perm = await Notification.requestPermission();

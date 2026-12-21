@@ -4,6 +4,16 @@
 'use strict';
 
 const isCf = () => (LS.get('backend') || CFG.backend || 'gas') === 'cf';
+/** «НК ВЛНК»: ті самі дії сервера, але через Google Apps Script (адреса …/exec у config.js — gsApi). */
+const isGs = () => isCf() && !!CFG.gsApi;
+async function gsPost(body, timeoutMs = 120000) {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    // text/plain — «простий» запит без попередньої перевірки CORS (так Apps Script приймає запити з github.io)
+    const r = await fetch(CFG.gsApi, { method: 'POST', redirect: 'follow', signal: ctl.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, token: LS.get('token') || '' }) });
+    return await r.json().catch(() => ({ ok: false, error: 'Сервер повернув помилку ' + r.status }));
+  } finally { clearTimeout(tm); }
+}
 const cfBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 const cfUrl = p => cfBase() + p;
 const cfRand = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
@@ -13,8 +23,7 @@ async function cfConfig(force) {
   const c = LS.json('cfCfg');
   if (c && !force && navigator.onLine === false) return c;
   try {
-    const r = await fetch(cfUrl('api/config'), { cache: 'no-store' });
-    const j = await r.json();
+    const j = isGs() ? await gsPost({ action: 'config' }, 30000) : await (await fetch(cfUrl('api/config'), { cache: 'no-store' })).json();
     if (j.ok) { LS.set('cfCfg', JSON.stringify(j)); return j; }
   } catch (e) { /* офлайн — беремо збережене */ }
   return c || {};
@@ -37,7 +46,7 @@ async function cfMsLogin() {
   const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
   const st = { prov: 'microsoft', state: cfRand(16), nonce: cfRand(16), v, hash: location.hash || '', at: Date.now() };
   LS.set('cfAuth', JSON.stringify(st));
-  const q = new URLSearchParams({ client_id: c.msClientId, response_type: 'code', redirect_uri: cfBase(), response_mode: 'query', scope: 'openid profile email', state: st.state, nonce: st.nonce, code_challenge: ch, code_challenge_method: 'S256', prompt: 'select_account' });
+  const q = new URLSearchParams({ client_id: c.msClientId, response_type: 'code', redirect_uri: cfBase(), response_mode: 'query', scope: isGs() ? 'openid profile email User.Read' : 'openid profile email', state: st.state, nonce: st.nonce, code_challenge: ch, code_challenge_method: 'S256', prompt: 'select_account' });
   location.assign(cfMsBase(c) + '/authorize?' + q);
 }
 /** Повернення зі сторінки входу Google / Microsoft. Повертає дані для doLogin або null. */
@@ -57,9 +66,10 @@ async function cfHandleRedirect() {
   const c = await cfConfig();
   const r = await fetch(cfMsBase(c) + '/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: c.msClientId, grant_type: 'authorization_code', code: p.get('code'), redirect_uri: cfBase(), code_verifier: st.v, scope: 'openid profile email' })
+    body: new URLSearchParams({ client_id: c.msClientId, grant_type: 'authorization_code', code: p.get('code'), redirect_uri: cfBase(), code_verifier: st.v, scope: isGs() ? 'openid profile email User.Read' : 'openid profile email' })
   });
   const j = await r.json().catch(() => ({}));
+  if (isGs() && j.access_token) return { provider: 'microsoft', accessToken: j.access_token, nonce: st.nonce };
   if (!j.id_token) throw new Error(j.error_description ? String(j.error_description).split('\r')[0] : 'Microsoft не підтвердив вхід');
   return { provider: 'microsoft', idToken: j.id_token, nonce: st.nonce };
 }
@@ -73,19 +83,38 @@ function cfShowLogin(reauth) {
     ${reauth ? '<p class="warn">Сесія завершилась. Увійдіть знову — незбережені дані залишаться в черзі.</p>' : ''}
     <button class="btn primary wide" id="glogin">Увійти через Google</button>
     <p class="small mute">Для працівників ВЛНК — ваша адреса Gmail.</p>
-    <button class="btn wide" id="mslogin">Увійти через Microsoft</button>
-    <p class="small mute">Для відповідальних від замовника — корпоративна адреса @tsoua.com.</p>
+    <div id="msbox"><button class="btn wide" id="mslogin">Увійти через Microsoft</button>
+    <p class="small mute">Для відповідальних від замовника — корпоративна адреса @tsoua.com.</p></div>
+    <div id="codebox" hidden><button class="btn wide" id="codelogin">Увійти за кодом на пошту</button>
+    <p class="small mute">Для відповідальних від замовника — код прийде на корпоративну адресу.</p>
+    <div id="codeform" hidden class="stack"><input id="codeemail" type="email" inputmode="email" autocomplete="email" placeholder="name@tsoua.com">
+      <button class="btn small" id="codesend">Отримати код</button>
+      <input id="codenum" inputmode="numeric" maxlength="6" placeholder="код з листа" hidden><button class="btn small primary" id="codeok" hidden>Увійти</button></div></div>
     ${reauth ? '' : '<button class="btn ghost wide" id="demo">Переглянути демо без підключення</button>'}
     <p class="mute small">Увійти можуть лише люди, чию адресу керівник вказав у картці на порталі. Версія ${VER} · працює без інтернету після першого входу</p>
   </div>`;
   const go = fn => () => { if (!navigator.onLine) return toast('Для входу потрібен інтернет'); fn().catch(e => toast(e.message)); };
   $('#glogin').onclick = go(cfGoogleLogin);
   $('#mslogin').onclick = go(cfMsLogin);
+  if (isGs()) cfConfig().then(c => {
+    if (!c.msClientId) { const b = $('#msbox'); if (b) b.hidden = true; }
+    if (c.codeLogin) { const b = $('#codebox'); if (b) b.hidden = false; }
+  });
+  const cl = $('#codelogin'); if (cl) cl.onclick = () => { $('#codeform').hidden = false; cl.hidden = true; $('#codeemail').focus(); };
+  const cs = $('#codesend'); if (cs) cs.onclick = go(async () => {
+    const email = String($('#codeemail').value || '').trim().toLowerCase();
+    if (!/@/.test(email)) return toast('Вкажіть адресу');
+    const r = await gsPost({ action: 'requestcode', email }, 60000);
+    toast(r.ok ? (r.msg || 'Код надіслано') : r.error);
+    if (r.ok) { $('#codenum').hidden = false; $('#codeok').hidden = false; $('#codenum').focus(); }
+  });
+  const co = $('#codeok'); if (co) co.onclick = go(async () => doLogin({ action: 'verifycode', email: String($('#codeemail').value || '').trim().toLowerCase(), code: $('#codenum').value }));
   const dm = $('#demo'); if (dm) dm.onclick = startDemo;
 }
 
 // ───────── запити до сервера ─────────
 async function cfPost(body, timeoutMs = 90000) {
+  if (isGs()) return gsPost(body, Math.max(timeoutMs, 120000));
   const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const r = await fetch(cfUrl('api'), { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, token: LS.get('token') }) });
@@ -95,11 +124,17 @@ async function cfPost(body, timeoutMs = 90000) {
 }
 const CF_UP = ['upload', 'uploadproto', 'uploaddoc', 'uploadcert', 'uploadcalib', 'uploadpass', 'uploadeqphoto'];
 async function cfPut(params, bytes, mime) {
+  if (isGs()) return gsPost({ ...params, mime: mime || params.mime || '', data: bytesToB64(bytes) }, 300000);
   const r = await fetch(cfUrl('api/upload?' + new URLSearchParams(params)), { method: 'PUT', headers: { Authorization: 'Bearer ' + (LS.get('token') || ''), 'Content-Type': mime || 'application/octet-stream' }, body: bytes });
   return r.json().catch(() => ({ ok: false, error: 'Сервер повернув помилку ' + r.status }));
 }
 /** Файл із сервера як {name, mime, data(base64), fileId}. */
 async function cfGetFile(t, id, slot, ver) {
+  if (isGs()) {
+    const j = await gsPost({ action: 'getfile', table: t, id, slot: slot || 'file', ...(ver ? { ver } : {}) }, 300000);
+    if (!j.ok) return j;
+    return { ok: true, bytes: b64ToBytes(j.data).buffer, data: j.data, name: j.name || 'Файл', mime: j.mime || 'application/octet-stream', fileId: j.fileId || '' };
+  }
   const q = new URLSearchParams({ t, id, slot: slot || 'file', ...(ver ? { ver } : {}) });
   const r = await fetch(cfUrl('api/file?' + q), { headers: { Authorization: 'Bearer ' + (LS.get('token') || '') }, cache: 'no-store' });
   if (!r.ok || /json/.test(r.headers.get('Content-Type') || '')) {

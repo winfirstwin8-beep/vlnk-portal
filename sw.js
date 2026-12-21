@@ -1,8 +1,8 @@
 /* Service worker: застосунок відкривається і працює без інтернету */
-const CACHE = 'vlnk-v1.9.55';
+const CACHE = 'vlnk-v1.9.56';
 const SHELL = [
   './', 'index.html', 'app.css', 'config.js', 'manifest.webmanifest',
-  'js/core.js', 'js/ui.js', 'js/cf.js', 'js/m365.js', 'js/views-work.js', 'js/views-data.js', 'js/views-vac.js', 'js/views-ppe.js', 'js/views-brief.js', 'js/docs.js', 'js/views-tabel.js', 'js/views-cars.js', 'js/views-stock.js', 'js/views-msexport.js', 'js/views-templates.js', 'js/views-mail.js', 'js/views-yearplan.js', 'js/demo.js', 'templates/tabel.xlsx', 'templates/cust_report.xlsx', 'templates/cust_tabel.xlsx', 'templates/cust_mach.xlsx', 'templates/pmm_sheet.xlsx', 'templates/pmm_act.docx', 'templates/mat_film.docx', 'templates/mat_chem.docx',
+  'js/core.js', 'js/ui.js', 'js/cf.js', 'js/m365.js', 'js/views-work.js', 'js/views-data.js', 'js/views-vac.js', 'js/views-ppe.js', 'js/views-brief.js', 'js/docs.js', 'js/views-tabel.js', 'js/views-cars.js', 'js/views-stock.js', 'js/views-msexport.js', 'js/views-templates.js', 'js/views-mail.js', 'js/views-migrate.js', 'js/views-yearplan.js', 'js/demo.js', 'templates/tabel.xlsx', 'templates/cust_report.xlsx', 'templates/cust_tabel.xlsx', 'templates/cust_mach.xlsx', 'templates/pmm_sheet.xlsx', 'templates/pmm_act.docx', 'templates/mat_film.docx', 'templates/mat_chem.docx',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png', 'icons/logo.png'
 ];
 const LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'];
@@ -62,7 +62,9 @@ self.addEventListener('push', e => {
       const hit = await c.match(new URL('push-cfg', self.registration.scope).href);
       const cfg = hit ? await hit.json() : null;
       if (cfg && cfg.api && cfg.token) {
-        const r = cfg.cf
+        const r = cfg.gs
+          ? await fetch(cfg.api, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'push', op: 'inbox', token: cfg.token }) })
+          : cfg.cf
           ? await fetch(cfg.api, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.token }, body: JSON.stringify({ action: 'inbox' }) })
           : await fetch(cfg.api, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'inbox', token: cfg.token }) });
         const j = await r.json();
