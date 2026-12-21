@@ -5,7 +5,7 @@ import { NOTIFY_SCHEMA, mailAction, mailInvite, pushAction, signedDownload } fro
    Пускає лише тих, чия адреса записана в «Персоналі» (email або корпоративна пошта); роль — з картки.
    Відповіді ті самі, що в Apps Script, тож інтерфейс порталу майже не змінюється. */
 
-const API_VER = 'cf-1.2.0';
+const API_VER = 'cf-1.2.1';
 const ROLES = ['керівник', 'працівник', 'відвідувач'];
 /** Що бачить відповідальний від замовника: обʼєкти (з телефонами замовника), завдання, склад бригад, звіти, протоколи НК. */
 const VISITOR_READ = ['Обʼєкти', 'Завдання', 'Бригади', 'Звіти', 'Протоколи', 'Персонал'];
@@ -58,7 +58,7 @@ export default {
         return json({ ok: true, apiVer: API_VER, googleClientId: env.GOOGLE_CLIENT_ID || '', msTenant: env.MS_TENANT || '', msClientId: env.MS_CLIENT_ID || '' });
       }
       if (url.pathname === '/api/file' && req.method === 'GET') return await getFile(env, req, url);
-      if (url.pathname === '/api/dl' && req.method === 'GET') return await signedDownload(env, url); // посилання з листа (підписане, діє 7 днів)
+      if ((url.pathname === '/api/dl' || url.pathname.startsWith('/api/dl/')) && req.method === 'GET') return await signedDownload(env, url); // посилання з листа (підписане, діє 7 днів)
       if (url.pathname === '/api/push' && req.method === 'POST') {
         let pb; try { pb = JSON.parse(await req.text()); } catch (e) { return json({ ok: false, error: 'Некоректний запит' }, 400); }
         if (pb && pb.action === 'info') return json(await pushAction(env, {}, pb, url.origin));

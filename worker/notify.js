@@ -36,11 +36,16 @@ async function hmac(secret, msg) {
 export async function signedLink(env, origin, key, name) {
   const exp = Date.now() + LINK_DAYS * 864e5;
   const sig = await hmac(await linkSecret(env), key + '|' + exp + '|' + (name || ''));
-  return origin + '/api/dl?' + new URLSearchParams({ k: key, n: name || '', e: String(exp), s: sig });
+  // назва файлу — останньою частиною адреси: за розширенням (.docx, .xlsx, .pdf) Brevo визначає тип вкладення
+  const nm = name || key.split('/').pop();
+  return `${origin}/api/dl/${exp}/${sig}/${b64u(enc.encode(key))}/${b64u(enc.encode(name || ''))}/${encodeURIComponent(nm)}`;
 }
 /** Відкрите завантаження за підписаним посиланням (з листа). */
 export async function signedDownload(env, url) {
-  const q = url.searchParams, k = q.get('k') || '', n = q.get('n') || '', e = Number(q.get('e') || 0), s = q.get('s') || '';
+  const q = url.searchParams;
+  let k = q.get('k') || '', n = q.get('n') || '', e = Number(q.get('e') || 0), s = q.get('s') || '';
+  const m = url.pathname.match(/^\/api\/dl\/(\d+)\/([\w-]+)\/([\w-]+)\/([\w-]*)\//);
+  if (m) { e = Number(m[1]); s = m[2]; try { const dec = new TextDecoder(); k = dec.decode(unb64u(m[3])); n = m[4] ? dec.decode(unb64u(m[4])) : ''; } catch (err) { k = ''; } }
   if (!k || !s || !e || e < Date.now()) return new Response('Посилання недійсне або термін його дії минув. Відкрийте файл у порталі.', { status: 410, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   const want = await hmac(await linkSecret(env), k + '|' + e + '|' + n);
   if (want !== s) return new Response('Посилання недійсне', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
