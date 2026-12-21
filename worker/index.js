@@ -4,7 +4,7 @@
    Пускає лише тих, чия адреса записана в «Персоналі» (email або корпоративна пошта); роль — з картки.
    Відповіді ті самі, що в Apps Script, тож інтерфейс порталу майже не змінюється. */
 
-const API_VER = 'cf-1.0.0';
+const API_VER = 'cf-1.1.0';
 const ROLES = ['керівник', 'працівник', 'відвідувач'];
 /** Що бачить відповідальний від замовника: обʼєкти (з телефонами замовника), завдання, склад бригад, звіти, протоколи НК. */
 const VISITOR_READ = ['Обʼєкти', 'Завдання', 'Бригади', 'Звіти', 'Протоколи', 'Персонал'];
@@ -14,6 +14,9 @@ const PAGE = 2000;                 // рядків за одну відпові�
 const MAX_ROW = 1900000;           // обмеження D1 на розмір рядка (2 МБ)
 const MAX_FILE = 60 * 1024 * 1024; // 60 МБ на файл
 const SESSION_DAYS = 120;
+/** Теки сховища для документів, сформованих порталом, і шаблонів документів (доступ — керівник і працівники). */
+const GEN_DIRS = ['Звіти для замовника', 'Списання ПММ', 'Вимоги на матеріали', 'Шаблони документів', 'Документи за шаблонами'];
+const genKeyOk = key => typeof key === 'string' && key.length < 600 && !key.includes('..') && GEN_DIRS.some(d => key.startsWith(d + '/'));
 const NOT_YET = 'Ця дія ще не перенесена на сервер Cloudflare (формування документів і листи на сервері). Документи Excel можна сформувати в «Формування документів».';
 
 const SCHEMA = [
@@ -385,6 +388,21 @@ async function upload(env, req, url) {
   const u = await auth(env, bearer(req));
   if (!u) return json({ ok: false, error: 'AUTH' });
   const q = url.searchParams, a = q.get('action') || '';
+  if (a === 'uploadgen') {
+    // сформований документ або шаблон: тека з GEN_DIRS, назва — як дав портал
+    if (u.role !== 'керівник') return json({ ok: false, error: 'Лише для керівника' });
+    const dir = String(q.get('dir') || '').split('/').map(safeName).filter(Boolean).slice(0, 4);
+    if (!dir.length || !GEN_DIRS.includes(dir[0])) return json({ ok: false, error: 'Некоректна тека' });
+    const glen = Number(req.headers.get('Content-Length') || 0);
+    if (glen > MAX_FILE) return json({ ok: false, error: 'Файл завеликий (понад 60 МБ)' });
+    const gbytes = await req.arrayBuffer();
+    if (!gbytes.byteLength) return json({ ok: false, error: 'Порожній файл' });
+    if (gbytes.byteLength > MAX_FILE) return json({ ok: false, error: 'Файл завеликий (понад 60 МБ)' });
+    const gmime = String(q.get('mime') || 'application/octet-stream').slice(0, 100);
+    const gkey = await freeKey(env, dir, safeName(String(q.get('name') || 'Документ').slice(0, 200)));
+    await env.FILES.put(gkey, gbytes, { httpMetadata: { contentType: gmime }, customMetadata: { by: u.email } });
+    return json({ ok: true, key: gkey, name: gkey.split('/').pop() });
+  }
   const imp = a === 'importfile';
   const k = imp ? { t: q.get('t'), slot: q.get('slot') || 'file' } : KIND[a];
   if (!k || !okTable(k.t) || !SLOT_FIELDS[k.slot]) return json({ ok: false, error: 'Невідома дія' });
@@ -446,6 +464,18 @@ async function getFile(env, req, url) {
   const u = await auth(env, bearer(req));
   if (!u) return json({ ok: false, error: 'AUTH' }, 401);
   const q = url.searchParams, t = q.get('t') || '', slot = q.get('slot') || 'file';
+  if (q.get('key')) {
+    // сформовані документи й шаблони — за ключем у сховищі
+    const k = q.get('key');
+    if (u.role === 'відвідувач' || !genKeyOk(k)) return json({ ok: false, error: 'Недостатньо прав' }, 403);
+    const o = await env.FILES.get(k);
+    if (!o) return json({ ok: false, error: 'Файл відсутній у сховищі' }, 404);
+    const nm = k.split('/').pop();
+    return new Response(o.body, { headers: {
+      'Content-Type': (o.httpMetadata && o.httpMetadata.contentType) || 'application/octet-stream',
+      'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(nm),
+      'X-File-Name': encodeURIComponent(nm), 'X-File-Id': encodeURIComponent(k), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' } });
+  }
   if (!okTable(t) || !SLOT_FIELDS[slot]) return json({ ok: false, error: 'Некоректний запит' }, 400);
   if (u.role === 'відвідувач' && !VISITOR_READ.includes(t)) return json({ ok: false, error: 'Недостатньо прав' }, 403);
   const p = await getRow(env, t, q.get('id') || '');

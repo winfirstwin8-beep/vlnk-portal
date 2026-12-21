@@ -133,6 +133,7 @@ async function cfApi(body, timeoutMs) {
     }
     if (a === 'getfile') { const f = await cfGetFile(body.table, body.id, body.slot, body.ver); delete f.bytes; return f; }
     if (a === 'getorder') { const f = await cfGetFile('Завдання', body.taskId, 'order'); delete f.bytes; return f; }
+    if ((a === 'genobjdocs' || a === 'genpmm' || a === 'genmat') && typeof genLocal === 'function') return await genLocal(a, body); // формування документів у браузері за шаблонами
     if (/^mail/.test(a)) return { ok: false, error: 'надсилання на пошту поки недоступне — відкрийте файл і перешліть його самостійно' };
     return await cfPost(body, timeoutMs);
   } catch (e) {

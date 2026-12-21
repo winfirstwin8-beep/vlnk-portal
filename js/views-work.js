@@ -785,7 +785,7 @@ ROUTES.objdocs = id => {
     fChk('Останній день — у дорозі', 'travelLast', d.travelLast) +
     emailField('Email, на який надіслати звіти', d.email) +
     fChk('Запамʼятати email, ставку пересувних і машино-години', 'remember', d.remember) +
-    `<p class="small mute">Буде сформовано 3 документи за шаблонами попереднього порталу: звіт про виконання завдання з пересувним характером робіт, табель перебування працівників і реєстр машин і механізмів. Файли (xlsx) збережуться на Google Диску в папці «Звіти для замовника / ${esc(x.from.slice(0, 7))}» і прийдуть листом на вказаний email.</p>`,
+    `<p class="small mute">Буде сформовано 3 документи за шаблонами попереднього порталу: звіт про виконання завдання з пересувним характером робіт, табель перебування працівників і реєстр машин і механізмів. ${docsWhere('Звіти для замовника', x.from)}</p>`,
     { submit: 'Сформувати й надіслати' }));
   return page('Табеля для замовника', h, objBack(t, '#/plan'));
 };
@@ -795,9 +795,9 @@ FORMS.objdocs = async (d, id) => {
   const o = taskObj(t) || {};
   const x = objDocsData(t);
   const email = normEmails(d.email);
-  if (!email) return toast('Вкажіть коректний email (кілька адрес — через кому)');
+  if (!email && (d.email || !docsLocal())) return toast('Вкажіть коректний email (кілька адрес — через кому)');
   if (!x.workers.length) return toast('У бригади немає працівників на цей період');
-  if (d.remember) await rememberEmail(email);
+  if (d.remember && email) await rememberEmail(email);
   if (d.remember) for (const [k, v] of [ ['travelRate', String(num(d.rate))], ['machineHours', String(num(d.hours))]]) { const cur = all('Налаштування').find(r => r.key === k); if (!cur || String(cur.value) !== v) await save('Налаштування', cur ? { ...cur, value: v } : { key: k, value: v }); }
   const docs = {
     taskId: t.id, brigade: t.brigade, from: x.from, to: x.to, orderNo: String(d.orderNo || '').trim(), orderDate: d.orderDate || '',
@@ -813,14 +813,14 @@ FORMS.objdocs = async (d, id) => {
     await ask(`ДЕМО: у робочій версії буде сформовано 3 файли xlsx і надіслано на ${email}:\n\n📎 Звіт про відрядження ${tag}.xlsx\n📎 Табель перебування ${tag}.xlsx\n📎 Табель машин і механізмів ${tag}.xlsx\n\nПрацівників: ${x.workers.length}, ${x.days} ${plural(x.days, 'день', 'дні', 'днів')}${docs.rate ? `, пересувні ${fmtN(docs.rate * x.days * x.workers.length)} грн` : ''}`, 'Зрозуміло', 'Закрити');
     return go('#/plan');
   }
-  if (!navigator.onLine) return toast('Потрібен інтернет: звіти формуються на сервері');
+  if (!navigator.onLine) return toast('Потрібен інтернет');
   toast('Формую звіти…');
   const res = await api({ action: 'genobjdocs', docs }, 180000).catch(e => ({ ok: false, error: e.name === 'AbortError' ? 'сервер не відповів вчасно' : e.message }));
   if (!res.ok) return toast('Не вдалося сформувати: ' + (res.error === 'Невідома дія' ? 'оновіть серверну частину порталу' : res.error));
   await applyLocal('ЗвітиЗамовнику', res.row);
   for (const r of res.tabNos || []) { const p = get('Персонал', r.id); if (p) await applyLocal('Персонал', { ...p, tabNo: r.tabNo }); }
   delete UI.draft['objdocs']; UI.dirty = false;
-  savedMsg('Звіти сформовано й надіслано на ' + email); history.back();
+  savedMsg(res.local ? 'Документи сформовано: файли завантажено на пристрій і збережено в порталі' : 'Звіти сформовано й надіслано на ' + email); history.back();
 };
 // ═════════ EMAIL ДЛЯ НАДСИЛАННЯ ДОКУМЕНТІВ ═════════
 /** «a@x.ua; b@y.ua» → «a@x.ua, b@y.ua»; порожньо, якщо хоч одна адреса некоректна. */
@@ -844,7 +844,8 @@ async function rememberEmail(email) {
 /** Поле email: можна змінити адресу, вибрати з нещодавніх або вписати кілька через кому. */
 function emailField(label, value) {
   const rec = recentEmails();
-  return `<label class="f"><span>${label} *</span><input name="email" type="text" inputmode="email" autocomplete="off" value="${esc(value || '')}" placeholder="name@example.com" list="emailrec" required>
+  const opt = typeof docsLocal === 'function' && docsLocal();
+  return `<label class="f"><span>${opt ? label.replace(/^Email, на який надіслати/, 'Email для запису (необовʼязково)') : label + ' *'}</span><input name="email" type="text" inputmode="email" autocomplete="off" value="${esc(value || '')}" placeholder="name@example.com" list="emailrec"${opt ? '' : ' required'}>
     <small>Адресу можна змінити; кілька адрес — через кому.${rec.length > 1 ? ' Нещодавні:' : ''}</small></label>
     <datalist id="emailrec">${rec.map(e => `<option value="${esc(e)}">`).join('')}</datalist>
     ${rec.length > 1 ? `<div class="chips emailchips">${rec.map(e => `<button type="button" class="chip" data-act="pickemail" data-v="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : ''}`;
@@ -971,7 +972,7 @@ ROUTES.matreq = id => {
     fInp('«Зі складу 1010 в підзвіт Z110» — кого (родовий відмінок)', 'recipientGen', d.recipientGen, { hint: 'перевірте відмінок, напр. «Руслана ГОНЧАРУКА»' }) +
     emailField('Email, на який надіслати вимоги', d.email) +
     fChk('Запамʼятати email', 'remember', d.remember) +
-    `<p class="small mute">Буде сформовано 2 вимоги (docx, А4 книжкова) за шаблонами: на плівку рентгенівську і на реактиви (проявник, фіксаж — у стовпці «Затребувано»). Файли збережуться на Google Диску в папці «Вимоги на матеріали / ${esc(x.from.slice(0, 7))}» і прийдуть листом на вказаний email.</p>`,
+    `<p class="small mute">Буде сформовано 2 вимоги (docx, А4 книжкова) за шаблонами: на плівку рентгенівську і на реактиви (проявник, фіксаж — у стовпці «Затребувано»). ${docsWhere('Вимоги на матеріали', x.from)}</p>`,
     { submit: 'Сформувати й надіслати' }));
   return page('Списання матеріалів', h, objBack(t, '#/plan'));
 };
@@ -982,8 +983,8 @@ FORMS.matreq = async (d, id) => {
   const x = matData(t), r = matRecipient(o);
   if (!(x.film > 0)) return toast('Рентгенплівка не використовувалась');
   const email = normEmails(d.email);
-  if (!email) return toast('Вкажіть коректний email (кілька адрес — через кому)');
-  if (d.remember) await rememberEmail(email);
+  if (!email && (d.email || !docsLocal())) return toast('Вкажіть коректний email (кілька адрес — через кому)');
+  if (d.remember && email) await rememberEmail(email);
   const mat = {
     taskId: t.id, from: x.from, to: x.to, docDate: x.docDate, email, film: x.film, dev: x.dev, fix: x.fix,
     recipient: r.recipient, recipientGen: String(d.recipientGen || r.recipientGen).trim(), recipientSign: r.recipientSign,
@@ -995,13 +996,13 @@ FORMS.matreq = async (d, id) => {
     await ask(`ДЕМО: у робочій версії буде сформовано й надіслано на ${email}:\n\n📎 Вимога рентгенплівка — ${fmtN3(x.film)} дм²\n📎 Вимога реактиви — проявник ${fmtN3(x.dev)} л, фіксаж ${fmtN3(x.fix)} л\n\nВід ${xDateWordsUA(x.docDate)}, одержувач: ${r.recipient || '—'}, в підзвіт ${mat.recipientGen || '—'}`, 'Зрозуміло', 'Закрити');
     return go('#/plan');
   }
-  if (!navigator.onLine) return toast('Потрібен інтернет: вимоги формуються на сервері');
+  if (!navigator.onLine) return toast('Потрібен інтернет');
   toast('Формую вимоги…');
   const res = await api({ action: 'genmat', mat }, 180000).catch(e => ({ ok: false, error: e.name === 'AbortError' ? 'сервер не відповів вчасно' : e.message }));
   if (!res.ok) return toast('Не вдалося сформувати: ' + (res.error === 'Невідома дія' ? 'оновіть серверну частину порталу' : res.error));
   await applyLocal('ВимогиМатеріалів', res.row);
   delete UI.draft['matreq']; UI.dirty = false;
-  savedMsg('Вимоги сформовано й надіслано на ' + email); history.back();
+  savedMsg(res.local ? 'Документи сформовано: файли завантажено на пристрій і збережено в порталі' : 'Вимоги сформовано й надіслано на ' + email); history.back();
 };
 // ═════════ СПИСАННЯ ПММ ЕЛЕКТРОСТАНЦІЇ ═════════
 /** «Кушнір Сергій Миколайович» → «Сергій КУШНІР». */
@@ -1091,7 +1092,7 @@ ROUTES.pmm = id => {
       `<div class="grid2">${fInp('№ наказу (підстава у відомості)', 'orderNo', d.orderNo)}${fInp('Дата наказу', 'orderDate', d.orderDate, { type: 'date' })}</div>` +
       emailField('Email, на який надіслати документи', d.email) +
       fChk('Запамʼятати email', 'remember', d.remember) +
-      `<p class="small mute">Для кожної електростанції буде сформовано 2 документи за шаблонами: акт на списання ПММ (docx, А4 книжкова, односторонній друк) і відомість використання ПММ (xlsx, А4 книжкова, двосторонній друк: заправка — з лицьового боку, витрати — зі зворотного). Файли збережуться на Google Диску в папці «Списання ПММ / ${esc(x.from.slice(0, 7))}» і прийдуть листом на вказаний email.</p>`,
+      `<p class="small mute">Для кожної електростанції буде сформовано 2 документи за шаблонами: акт на списання ПММ (docx, А4 книжкова, односторонній друк) і відомість використання ПММ (xlsx, А4 книжкова, двосторонній друк: заправка — з лицьового боку, витрати — зі зворотного). ${docsWhere('Списання ПММ', x.from)}</p>`,
       { submit: 'Сформувати й надіслати' }));
   }
   return page('Списання ПММ', h, objBack(t, '#/plan'));
@@ -1103,8 +1104,8 @@ FORMS.pmm = async (d, id) => {
   const x = pmmData(t);
   if (!x.gens.length) return toast('Немає роботи електростанції у звітах');
   const email = normEmails(d.email);
-  if (!email) return toast('Вкажіть коректний email (кілька адрес — через кому)');
-  if (d.remember) await rememberEmail(email);
+  if (!email && (d.email || !docsLocal())) return toast('Вкажіть коректний email (кілька адрес — через кому)');
+  if (d.remember && email) await rememberEmail(email);
   const pmm = {
     taskId: t.id, from: x.from, to: x.to, docDate: x.docDate, orderNo: String(d.orderNo || '').trim(), orderDate: d.orderDate || '', email,
     leader: x.leaderId ? nameSur(personName(x.leaderId)) : '', leaderShort: x.leaderId ? shortName(personName(x.leaderId)) : '', mvo: o.contact ? nameSur(o.contact) : '',
@@ -1117,13 +1118,13 @@ FORMS.pmm = async (d, id) => {
     await ask(`ДЕМО: у робочій версії буде сформовано й надіслано на ${email}:\n\n${x.gens.map(g => `📎 Акт списання ПММ — ${g.name}.docx\n📎 Відомість ПММ — ${g.name}.xlsx\n   ${fmtN(g.hours)} мотогод, використано ${fmtN3(g.used)} л ${g.fuel}, заправлено ${fmtN3(g.refuel)} л`).join('\n\n')}`, 'Зрозуміло', 'Закрити');
     return go('#/plan');
   }
-  if (!navigator.onLine) return toast('Потрібен інтернет: документи формуються на сервері');
+  if (!navigator.onLine) return toast('Потрібен інтернет');
   toast('Формую документи…');
   const res = await api({ action: 'genpmm', pmm }, 180000).catch(e => ({ ok: false, error: e.name === 'AbortError' ? 'сервер не відповів вчасно' : e.message }));
   if (!res.ok) return toast('Не вдалося сформувати: ' + (res.error === 'Невідома дія' ? 'оновіть серверну частину порталу' : res.error));
   await applyLocal('СписанняПММ', res.row);
   delete UI.draft['pmm']; UI.dirty = false;
-  savedMsg('Списання ПММ сформовано й надіслано на ' + email); history.back();
+  savedMsg(res.local ? 'Документи сформовано: файли завантажено на пристрій і збережено в порталі' : 'Списання ПММ сформовано й надіслано на ' + email); history.back();
 };
 // ── формування СЗ і відомості проживання на період вахти
 function shiftData(n, from, to) {
