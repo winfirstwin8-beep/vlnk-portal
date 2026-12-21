@@ -783,10 +783,10 @@ ROUTES.objdocs = id => {
     `<div class="grid2">${fNum('Пересувний, грн за добу (на 1 особу)', 'rate', d.rate, { ph: '600' })}${fNum('Машино-годин на день (реєстр машин)', 'hours', d.hours, { ph: '8' })}</div>` +
     fChk('Перший день — у дорозі (Д у табелі, П у реєстрі машин)', 'travelFirst', d.travelFirst) +
     fChk('Останній день — у дорозі', 'travelLast', d.travelLast) +
-    emailField('Email, на який надіслати звіти', d.email) +
+    `<input type="hidden" name="_mode" value="mail">` + emailField('Email, на який надіслати звіти', d.email) +
     fChk('Запамʼятати email, ставку пересувних і машино-години', 'remember', d.remember) +
     `<p class="small mute">Буде сформовано 3 документи за шаблонами попереднього порталу: звіт про виконання завдання з пересувним характером робіт, табель перебування працівників і реєстр машин і механізмів. ${docsWhere('Звіти для замовника', x.from)}</p>`,
-    { submit: 'Сформувати й надіслати' }));
+    { submit: docsLocal() ? '✉ Сформувати й надіслати' : 'Сформувати й надіслати', extra: docsLocal() ? '<button type="button" class="btn ghost" data-act="docdl">⬇ Сформувати й завантажити</button>' : '' }));
   return page('Табеля для замовника', h, objBack(t, '#/plan'));
 };
 ONCHANGE.objdocs = d => { UI.draft['objdocs'] = d; };
@@ -794,14 +794,17 @@ FORMS.objdocs = async (d, id) => {
   const t = get('Завдання', id); if (!t) return toast('Завдання не знайдено');
   const o = taskObj(t) || {};
   const x = objDocsData(t);
-  const email = normEmails(d.email);
-  if (!email && (d.email || !docsLocal())) return toast('Вкажіть коректний email (кілька адрес — через кому)');
+  // на Cloudflare: «⬇ Сформувати й завантажити» — лише на пристрій; «✉ Сформувати й надіслати» — лише на пошту (обидва зберігають файли в порталі)
+  const dl = docsLocal() && d._mode === 'download';
+  { const fm = document.querySelector('form[data-form="objdocs"] input[name="_mode"]'); if (fm) fm.value = 'mail'; }
+  const email = dl ? '' : normEmails(d.email);
+  if (!dl && !email) return toast('Вкажіть коректний email (кілька адрес — через кому)');
   if (!x.workers.length) return toast('У бригади немає працівників на цей період');
   if (d.remember && email) await rememberEmail(email);
   if (d.remember) for (const [k, v] of [ ['travelRate', String(num(d.rate))], ['machineHours', String(num(d.hours))]]) { const cur = all('Налаштування').find(r => r.key === k); if (!cur || String(cur.value) !== v) await save('Налаштування', cur ? { ...cur, value: v } : { key: k, value: v }); }
   const docs = {
     taskId: t.id, brigade: t.brigade, from: x.from, to: x.to, orderNo: String(d.orderNo || '').trim(), orderDate: d.orderDate || '',
-    rate: num(d.rate), hours: num(d.hours), travelFirst: !!d.travelFirst, travelLast: !!d.travelLast, email,
+    rate: num(d.rate), hours: num(d.hours), travelFirst: !!d.travelFirst, travelLast: !!d.travelLast, email, download: dl,
     object: { id: o.id, short: o.short || '', name: o.name || o.short || '', lvumg: lvumgFull(o.lvumg), contact: o.contact || '', contactPos: o.contactPos || (objResp(o) || {}).posada || '', soOrder: o.soOrder || '', soSubOrder: o.soSubOrder || '' },
     car: x.car ? { name: x.car.name || '', plate: x.car.plate || '', sapNo: x.car.sapNo || '' } : null,
     workers: x.workers.map(wid => { const p = get('Персонал', wid) || {}; return { id: wid, pib: p.pib || '', posada: p.posada || '', tabNo: p.tabNo || '' }; })
@@ -845,7 +848,7 @@ async function rememberEmail(email) {
 function emailField(label, value) {
   const rec = recentEmails();
   const opt = typeof docsLocal === 'function' && docsLocal();
-  return `<label class="f"><span>${opt ? label.replace(/^Email, на який надіслати/, 'Email для запису (необовʼязково)') : label + ' *'}</span><input name="email" type="text" inputmode="email" autocomplete="off" value="${esc(value || '')}" placeholder="name@example.com" list="emailrec"${opt ? '' : ' required'}>
+  return `<label class="f"><span>${opt ? label + ' (для «✉ Надіслати»)' : label + ' *'}</span><input name="email" type="text" inputmode="email" autocomplete="off" value="${esc(value || '')}" placeholder="name@example.com" list="emailrec"${opt ? '' : ' required'}>
     <small>Адресу можна змінити; кілька адрес — через кому.${rec.length > 1 ? ' Нещодавні:' : ''}</small></label>
     <datalist id="emailrec">${rec.map(e => `<option value="${esc(e)}">`).join('')}</datalist>
     ${rec.length > 1 ? `<div class="chips emailchips">${rec.map(e => `<button type="button" class="chip" data-act="pickemail" data-v="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : ''}`;
@@ -970,10 +973,10 @@ ROUTES.matreq = id => {
   const d = UI.draft['matreq'] || { recipientGen: r.recipientGen, email: setting('docsEmail', ''), remember: true };
   h += card('Підтвердження формування', form('matreq', id,
     fInp('«Зі складу 1010 в підзвіт Z110» — кого (родовий відмінок)', 'recipientGen', d.recipientGen, { hint: 'перевірте відмінок, напр. «Руслана ГОНЧАРУКА»' }) +
-    emailField('Email, на який надіслати вимоги', d.email) +
+    `<input type="hidden" name="_mode" value="mail">` + emailField('Email, на який надіслати вимоги', d.email) +
     fChk('Запамʼятати email', 'remember', d.remember) +
     `<p class="small mute">Буде сформовано 2 вимоги (docx, А4 книжкова) за шаблонами: на плівку рентгенівську і на реактиви (проявник, фіксаж — у стовпці «Затребувано»). ${docsWhere('Вимоги на матеріали', x.from)}</p>`,
-    { submit: 'Сформувати й надіслати' }));
+    { submit: docsLocal() ? '✉ Сформувати й надіслати' : 'Сформувати й надіслати', extra: docsLocal() ? '<button type="button" class="btn ghost" data-act="docdl">⬇ Сформувати й завантажити</button>' : '' }));
   return page('Списання матеріалів', h, objBack(t, '#/plan'));
 };
 ONCHANGE.matreq = d => { UI.draft['matreq'] = d; };
@@ -982,11 +985,14 @@ FORMS.matreq = async (d, id) => {
   const o = taskObj(t) || {};
   const x = matData(t), r = matRecipient(o);
   if (!(x.film > 0)) return toast('Рентгенплівка не використовувалась');
-  const email = normEmails(d.email);
-  if (!email && (d.email || !docsLocal())) return toast('Вкажіть коректний email (кілька адрес — через кому)');
+  // на Cloudflare: «⬇ Сформувати й завантажити» — лише на пристрій; «✉ Сформувати й надіслати» — лише на пошту (обидва зберігають файли в порталі)
+  const dl = docsLocal() && d._mode === 'download';
+  { const fm = document.querySelector('form[data-form="matreq"] input[name="_mode"]'); if (fm) fm.value = 'mail'; }
+  const email = dl ? '' : normEmails(d.email);
+  if (!dl && !email) return toast('Вкажіть коректний email (кілька адрес — через кому)');
   if (d.remember && email) await rememberEmail(email);
   const mat = {
-    taskId: t.id, from: x.from, to: x.to, docDate: x.docDate, email, film: x.film, dev: x.dev, fix: x.fix,
+    taskId: t.id, from: x.from, to: x.to, docDate: x.docDate, email, download: dl, film: x.film, dev: x.dev, fix: x.fix,
     recipient: r.recipient, recipientGen: String(d.recipientGen || r.recipientGen).trim(), recipientSign: r.recipientSign,
     object: { id: o.id, short: o.short || '', name: o.name || o.short || '', icp: o.icp || '', soSubOrder: o.soSubOrder || '' }
   };
@@ -1090,10 +1096,10 @@ ROUTES.pmm = id => {
     const d = UI.draft['pmm'] || { orderNo: so.no, orderDate: so.date, email: setting('docsEmail', ''), remember: true };
     h += card('Підтвердження формування', form('pmm', id,
       `<div class="grid2">${fInp('№ наказу (підстава у відомості)', 'orderNo', d.orderNo)}${fInp('Дата наказу', 'orderDate', d.orderDate, { type: 'date' })}</div>` +
-      emailField('Email, на який надіслати документи', d.email) +
+      `<input type="hidden" name="_mode" value="mail">` + emailField('Email, на який надіслати документи', d.email) +
       fChk('Запамʼятати email', 'remember', d.remember) +
       `<p class="small mute">Для кожної електростанції буде сформовано 2 документи за шаблонами: акт на списання ПММ (docx, А4 книжкова, односторонній друк) і відомість використання ПММ (xlsx, А4 книжкова, двосторонній друк: заправка — з лицьового боку, витрати — зі зворотного). ${docsWhere('Списання ПММ', x.from)}</p>`,
-      { submit: 'Сформувати й надіслати' }));
+      { submit: docsLocal() ? '✉ Сформувати й надіслати' : 'Сформувати й надіслати', extra: docsLocal() ? '<button type="button" class="btn ghost" data-act="docdl">⬇ Сформувати й завантажити</button>' : '' }));
   }
   return page('Списання ПММ', h, objBack(t, '#/plan'));
 };
@@ -1103,11 +1109,14 @@ FORMS.pmm = async (d, id) => {
   const o = taskObj(t) || {};
   const x = pmmData(t);
   if (!x.gens.length) return toast('Немає роботи електростанції у звітах');
-  const email = normEmails(d.email);
-  if (!email && (d.email || !docsLocal())) return toast('Вкажіть коректний email (кілька адрес — через кому)');
+  // на Cloudflare: «⬇ Сформувати й завантажити» — лише на пристрій; «✉ Сформувати й надіслати» — лише на пошту (обидва зберігають файли в порталі)
+  const dl = docsLocal() && d._mode === 'download';
+  { const fm = document.querySelector('form[data-form="pmm"] input[name="_mode"]'); if (fm) fm.value = 'mail'; }
+  const email = dl ? '' : normEmails(d.email);
+  if (!dl && !email) return toast('Вкажіть коректний email (кілька адрес — через кому)');
   if (d.remember && email) await rememberEmail(email);
   const pmm = {
-    taskId: t.id, from: x.from, to: x.to, docDate: x.docDate, orderNo: String(d.orderNo || '').trim(), orderDate: d.orderDate || '', email,
+    taskId: t.id, from: x.from, to: x.to, docDate: x.docDate, orderNo: String(d.orderNo || '').trim(), orderDate: d.orderDate || '', email, download: dl,
     leader: x.leaderId ? nameSur(personName(x.leaderId)) : '', leaderShort: x.leaderId ? shortName(personName(x.leaderId)) : '', mvo: o.contact ? nameSur(o.contact) : '',
     object: { id: o.id, short: o.short || '', name: o.name || o.short || '', soOrder: o.soOrder || '', soSubOrder: o.soSubOrder || '' },
     gens: x.gens.map(g => ({ id: g.id, name: g.name, invNo: g.invNo, fuel: g.fuel, normText: g.normText, start: g.start, used: g.used, rows: g.rows, refuels: g.refuels }))

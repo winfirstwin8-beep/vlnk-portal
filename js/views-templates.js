@@ -275,17 +275,21 @@ async function mailGenerated(saved, email, subject) {
   return r.ok ? { mailed: true, to: r.to } : { mailError: r.error };
 }
 /** Підсумок для повідомлення після формування документів. */
-const genDoneMsg = res => 'Документи сформовано: файли завантажено на пристрій і збережено в порталі' + (res.mailed ? ' та надіслано на ' + res.to : res.mailError ? '. Лист не надіслано: ' + res.mailError : '');
+const genDoneMsg = res => res.mailed ? 'Документи сформовано й надіслано на ' + res.to + ' (копія збережена в порталі)'
+  : res.mailError ? 'Документи сформовано й збережено в порталі, але лист не надіслано: ' + res.mailError
+  : 'Документи сформовано: файли завантажено на пристрій і збережено в порталі';
 /** Завантажити файли на пристрій (кілька — одним ZIP) і зберегти в порталі. */
-async function deliverFiles(files, dir, zipName) {
+async function deliverFiles(files, dir, zipName, download = true) {
   const out = [];
   for (const f of files) {
     let key = '';
     if (MODE === 'live' && isCf()) key = await cfPutGen(dir, f.name, f.bytes, f.mime);
     out.push({ name: f.name, key, url: key ? genLink(key) : '' });
   }
-  const blob = files.length === 1 ? new Blob([files[0].bytes], { type: files[0].mime }) : zipBlob(files.map(f => ({ name: zName(f.name), data: f.bytes })));
-  await saveFile(files.length === 1 ? files[0].name : zipName + '.zip', blob);
+  if (download) {
+    const blob = files.length === 1 ? new Blob([files[0].bytes], { type: files[0].mime }) : zipBlob(files.map(f => ({ name: zName(f.name), data: f.bytes })));
+    await saveFile(files.length === 1 ? files[0].name : zipName + '.zip', blob);
+  }
   return out;
 }
 const safeFile = s => String(s || '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
@@ -330,7 +334,7 @@ async function genObjDocsLocal(docs) {
   await mk('cust_report', 'Звіт про відрядження', { ...base, w: ws, payTotal: docs.rate ? ws.reduce((s, w) => s + num(w.pay), 0) : '' });
   await mk('cust_tabel', 'Табель перебування', { ...base, w: tabelW });
   await mk('cust_mach', 'Табель машин і механізмів', { ...base, cars });
-  const saved = await deliverFiles(files, ['Звіти для замовника', m, o.short || 'Без обʼєкта'], 'Табеля для замовника ' + tag);
+  const saved = await deliverFiles(files, ['Звіти для замовника', m, o.short || 'Без обʼєкта'], 'Табеля для замовника ' + tag, docs.download !== false && !docs.email);
   const ml = await mailGenerated(saved, docs.email, 'Табеля для замовника — ' + (o.short || '') + ' ' + uaDate(from) + '–' + uaDate(to));
   const row = await save('ЗвітиЗамовнику', { taskId: docs.taskId, objectId: o.id, brigade: docs.brigade, dateFrom: from, dateTo: to, workers: JSON.stringify(docs.workers.map(w => w.id)), email: docs.email || '', files: JSON.stringify(saved), authorId: ME.personId || '', sentAt: Date.now() });
   return { ok: true, row, local: true, ...ml };
@@ -357,7 +361,7 @@ async function genPmmLocal(pmm) {
     const s = await tplBytes('pmm_sheet'); files.push({ name: 'Відомість ПММ ' + tag + '.' + s.ext, bytes: await fillTemplate(s.buf, s.ext, data), mime: mimeOfExt(s.ext) });
     gensOut.push({ id: g.id, name: g.name, start: num2(g.start), end: data.end });
   }
-  const saved = await deliverFiles(files, ['Списання ПММ', m, o.short || 'Без обʼєкта'], 'Списання ПММ ' + safeFile(`${o.short || ''} ${uaDate(pmm.from)}-${uaDate(pmm.to)}`));
+  const saved = await deliverFiles(files, ['Списання ПММ', m, o.short || 'Без обʼєкта'], 'Списання ПММ ' + safeFile(`${o.short || ''} ${uaDate(pmm.from)}-${uaDate(pmm.to)}`), pmm.download !== false && !pmm.email);
   const ml = await mailGenerated(saved, pmm.email, 'Списання ПММ — ' + (o.short || '') + ' ' + uaDate(pmm.from) + '–' + uaDate(pmm.to));
   const row = await save('СписанняПММ', { taskId: pmm.taskId, objectId: o.id, dateFrom: pmm.from, dateTo: pmm.to, gens: JSON.stringify(gensOut), email: pmm.email || '', files: JSON.stringify(saved), authorId: ME.personId || '', sentAt: Date.now() });
   return { ok: true, row, local: true, ...ml };
@@ -376,7 +380,7 @@ async function genMatLocal(mat) {
   const tag = safeFile(`${o.short || ''} ${uaDate(mat.from)}-${uaDate(mat.to)}`), files = [];
   const f = await tplBytes('mat_film'); files.push({ name: 'Вимога рентгенплівка ' + tag + '.' + f.ext, bytes: await fillTemplate(f.buf, f.ext, data), mime: mimeOfExt(f.ext) });
   if (num(mat.dev) > 0 || num(mat.fix) > 0) { const c = await tplBytes('mat_chem'); files.push({ name: 'Вимога реактиви ' + tag + '.' + c.ext, bytes: await fillTemplate(c.buf, c.ext, data), mime: mimeOfExt(c.ext) }); }
-  const saved = await deliverFiles(files, ['Вимоги на матеріали', m, o.short || 'Без обʼєкта'], 'Вимоги на матеріали ' + tag);
+  const saved = await deliverFiles(files, ['Вимоги на матеріали', m, o.short || 'Без обʼєкта'], 'Вимоги на матеріали ' + tag, mat.download !== false && !mat.email);
   const ml = await mailGenerated(saved, mat.email, 'Вимоги на матеріали — ' + (o.short || '') + ' ' + uaDate(mat.from) + '–' + uaDate(mat.to));
   const row = await save('ВимогиМатеріалів', { taskId: mat.taskId, objectId: o.id, dateFrom: mat.from, dateTo: mat.to, film: mat.film, dev: mat.dev, fix: mat.fix, email: mat.email || '', files: JSON.stringify(saved), authorId: ME.personId || '', sentAt: Date.now() });
   return { ok: true, row, local: true, ...ml };
@@ -395,10 +399,17 @@ async function genLocal(action, body) {
 const docsLocal = () => typeof isCf === 'function' && isCf();
 /** Пояснення під кнопкою формування: де будуть файли. */
 const docsWhere = (folder, from) => docsLocal()
-  ? `Файли завантажаться на цей пристрій і збережуться в порталі (тека «${esc(folder)} / ${esc(String(from).slice(0, 7))}»), посилання на них зʼявляться тут. Якщо вказати email — файли прийдуть і листом. Шаблони можна змінити: <a href="#/templates">Налаштування → Шаблони документів</a>.`
+  ? `«⬇ Сформувати й завантажити» — файли завантажаться на цей пристрій; «✉ Сформувати й надіслати» — файли прийдуть листом на вказаний email. В обох випадках копія зберігається в порталі (тека «${esc(folder)} / ${esc(String(from).slice(0, 7))}»), посилання зʼявляться тут. Шаблони можна змінити: <a href="#/templates">Налаштування → Шаблони документів</a>.`
   : `Файли збережуться на Google Диску в папці «${esc(folder)} / ${esc(String(from).slice(0, 7))}» і прийдуть листом на вказаний email.`;
 
 // ───────── відкрити збережений файл ─────────
+/** «⬇ Сформувати й завантажити»: та сама форма, але без листа — лише файли на пристрій. */
+ACTS.docdl = (d, el) => {
+  const f = el.closest('form'); if (!f) return;
+  const m = f.querySelector('input[name="_mode"]'); if (m) m.value = 'download';
+  f.requestSubmit(); // дані форми зчитуються одразу під час submit
+  if (m) m.value = 'mail'; // звичайна кнопка «Надіслати» знову надсилає листом
+};
 ROUTES.gfile = key => {
   key = decodeURIComponent(key || '');
   setTimeout(() => ACTS.gfiledl({ k: key }), 0);

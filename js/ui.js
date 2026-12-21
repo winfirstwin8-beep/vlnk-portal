@@ -210,7 +210,7 @@ function fMulti(label, name, options, values, o = {}) {
 function form(name, id, body, o = {}) {
   return `<form class="form" data-form="${name}" data-id="${esc(id || '')}" novalidate>${body}
     <div class="form-actions">${o.del ? `<button type="button" class="btn danger" data-act="del" data-t="${o.del.t}" data-id="${esc(o.del.id)}" data-back="${o.del.back}">Видалити</button>` : ''}
-    <button type="submit" class="btn primary">${o.submit || 'Зберегти'}</button></div></form>`;
+    ${o.extra || ''}<button type="submit" class="btn primary">${o.submit || 'Зберегти'}</button></div></form>`;
 }
 function formData(f) {
   const d = {};
