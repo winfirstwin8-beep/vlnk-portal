@@ -1,57 +1,31 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Портал ВЛНК</title>
-<meta name="description" content="Контроль завдань лабораторії неруйнівного контролю: бригади, щоденні звіти, моніторинг, табелі">
-<meta name="theme-color" content="#1f4e8c">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="ВЛНК">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="icons/favicon.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-wIJBmOqxPkvrB9/hnPWdXcCGl6KW+fcRJZh1cmBUEjk=' https://cdnjs.cloudflare.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdnjs.cloudflare.com https://login.microsoftonline.com https://graph.microsoft.com https://*.sharepoint.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="app.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Портал ВЛНК припинив роботу</title>
+<link rel="icon" href="icons/favicon.png">
+<meta http-equiv="refresh" content="8;url=https://domhom.github.io/nk-vlnk/">
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f2f5f4; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d2a26; }
+  main { max-width: 440px; margin: 24px; padding: 28px 24px; background: #fff; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,.08); text-align: center; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  p { margin: 0 0 14px; }
+  a.btn { display: inline-block; margin-top: 6px; padding: 12px 22px; border-radius: 12px; background: #0f7a5a; color: #fff; text-decoration: none; font-weight: 600; }
+  .mute { color: #66746f; font-size: 14px; }
+</style>
 </head>
 <body>
-<div id="login" hidden></div>
-<div id="app" hidden>
-  <header class="top">
-    <button id="back" class="btn icon" hidden aria-label="Назад">‹</button>
-    <a href="#/home" class="brand" aria-label="На головну"><img src="icons/logo.png" alt="NDT ВЛНК"></a>
-    <h1 id="title">Портал ВЛНК</h1>
-    <button id="bell" class="btn icon bell" data-act="notifs" aria-label="Сповіщення" hidden><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><span class="bdg"></span></button>
-    <button id="chip" class="chip-s" data-act="sync" title="Синхронізація"></button>
-  </header>
-  <main id="main"></main>
-  <nav id="nav">
-    <a href="#/home" data-g="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Головна</a>
-    <a href="#/tasks" data-g="tasks"><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM5 6h3v2h8V6h3v15H5zM8 12l2 2 4-4"/></svg>Завдання</a>
-    <a href="#/reports" data-g="reports"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg>Звіти</a>
-    <a href="#/mon" data-g="mon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Моніторинг</a>
-    <a href="#/menu" data-g="menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Ще</a>
-  </nav>
-</div>
-<div id="toast" role="status" aria-live="polite"></div>
-<script src="config.js"></script>
-<script src="js/core.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/m365.js"></script>
-<script src="js/views-work.js"></script>
-<script src="js/views-data.js"></script>
-<script src="js/views-vac.js"></script>
-<script src="js/views-ppe.js"></script>
-<script src="js/views-brief.js"></script>
-<script src="js/docs.js"></script>
-<script src="js/demo.js"></script>
+<main>
+  <h1>Портал ВЛНК припинив роботу</h1>
+  <p>Робота лабораторії перенесена на новий портал <b>«НК ВЛНК»</b>.</p>
+  <a class="btn" href="https://domhom.github.io/nk-vlnk/">Перейти на портал «НК ВЛНК»</a>
+  <p class="mute" style="margin-top:16px">Перехід відбудеться автоматично за кілька секунд. Якщо ви встановили Портал ВЛНК на телефон — видаліть цей ярлик і встановіть новий портал. Питання — до начальника ВЛНК.</p>
+</main>
 <script>
-  start();
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js').then(initUpdates).catch(function () {});
-  }
+  // прибрати старий застосунок із пристрою: service worker і збережені дані
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+  if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
 </script>
 </body>
 </html>
